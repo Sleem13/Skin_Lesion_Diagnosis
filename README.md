@@ -23,9 +23,10 @@ Phase 0 is underway. The repository currently provides:
 - CSV manifest and JSON audit summary output;
 - automated formatting, lint, type checks, and tests.
 
-The Phase 1 ResNet50 training and evaluation pipeline is implemented. Full training requires a
-CUDA-capable PyTorch environment; Grad-CAM and the EfficientNet comparison remain subsequent
-milestones.
+The Phase 2 ResNet50 model with weighted sampling is trained and evaluated. Its held-out test macro
+F1 is 0.831 overall, 0.714 for ISIC images, and 0.986 for clinical images. This improves on the
+Phase 1 weighted-loss baseline. The Phase 3 comparison rejected EfficientNet-B0 (test macro F1
+0.729) in favor of ResNet50. Phase 4 Grad-CAM and representative error analysis are complete.
 
 The completed local scan is summarized in
 [`reports/phase0_data_audit.md`](reports/phase0_data_audit.md). It confirmed that the delivered
@@ -34,6 +35,14 @@ used for modeling.
 
 Phase 1 implementation and compute readiness are documented in
 [`reports/phase1_baseline_readiness.md`](reports/phase1_baseline_readiness.md).
+The completed baseline results and error analysis are in
+[`reports/phase1_baseline_results.md`](reports/phase1_baseline_results.md).
+The controlled imbalance-strategy comparison is in
+[`reports/phase2_imbalance_results.md`](reports/phase2_imbalance_results.md).
+The formal backbone selection is in
+[`reports/phase3_backbone_comparison.md`](reports/phase3_backbone_comparison.md).
+The interpretability and high-confidence failure analysis is in
+[`reports/phase4_gradcam_error_analysis.md`](reports/phase4_gradcam_error_analysis.md).
 
 ## Project layout
 
@@ -113,6 +122,12 @@ skin-lesion train --smoke --output-dir artifacts/resnet50-smoke
 ```
 
 Full CPU training is deliberately rejected because it is not practical for this dataset.
+
+Generate the local Grad-CAM gallery for the selected model:
+
+```powershell
+skin-lesion interpret
+```
 
 ## Data and licensing
 

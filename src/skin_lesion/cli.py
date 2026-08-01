@@ -13,7 +13,9 @@ import torch
 from skin_lesion.audit import audit_dataset, write_manifest, write_summary
 from skin_lesion.config import load_dataset_config
 from skin_lesion.data import build_loaders, class_weights
-from skin_lesion.modeling import build_resnet50
+from skin_lesion.interpretability import generate_gallery
+from skin_lesion.losses import build_loss
+from skin_lesion.modeling import build_model
 from skin_lesion.split import assign_splits, split_counts
 from skin_lesion.training import (
     evaluate,
@@ -55,6 +57,20 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run one CPU-safe batch without downloading pretrained weights.",
     )
+
+    interpret = subparsers.add_parser(
+        "interpret", help="Generate a representative Grad-CAM gallery."
+    )
+    interpret.add_argument(
+        "--checkpoint",
+        type=Path,
+        default=Path("artifacts/phase2-weighted-sampler/best_model.pt"),
+    )
+    interpret.add_argument("--data-root", type=Path, default=Path("data/raw/isic2019-composite"))
+    interpret.add_argument("--manifest", type=Path, default=Path("data/processed/manifest.csv"))
+    interpret.add_argument("--output-dir", type=Path, default=Path("artifacts/gradcam-gallery"))
+    interpret.add_argument("--batch-size", type=int, default=64)
+    interpret.add_argument("--num-workers", type=int, default=4)
     return parser
 
 
@@ -108,9 +124,15 @@ def run_train(args: argparse.Namespace) -> int:
         training_config.batch_size,
         training_config.num_workers,
         training_config.pin_memory and device.type == "cuda",
+        training_config.sampling_strategy,
     )
     weights = class_weights(entries, class_names)
-    model = build_resnet50(len(class_names), training_config.pretrained, training_config.dropout)
+    model = build_model(
+        training_config.backbone,
+        len(class_names),
+        training_config.pretrained,
+        training_config.dropout,
+    )
     checkpoint_path = train_baseline(
         model,
         loaders,
@@ -123,12 +145,34 @@ def run_train(args: argparse.Namespace) -> int:
     )
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
     model.load_state_dict(checkpoint["model_state"])
-    criterion = torch.nn.CrossEntropyLoss(weight=weights.to(device))
+    criterion = build_loss(
+        training_config.loss_name,
+        weights.to(device),
+        label_smoothing=training_config.label_smoothing,
+        focal_gamma=training_config.focal_gamma,
+    )
     for split in ("validation", "test"):
         loss, results = evaluate(model, loaders[split], criterion, device, class_names, max_batches)
         write_evaluation(results, args.output_dir, split)
         print(f"{split}: loss={loss:.4f}, macro_f1={results['overall'].aggregate['macro_f1']:.4f}")
     print(f"Best checkpoint: {checkpoint_path}")
+    return 0
+
+
+def run_interpret(args: argparse.Namespace) -> int:
+    """Generate local Grad-CAM overlays from a trained checkpoint."""
+    device = select_device()
+    print(f"Using device: {device}")
+    representatives = generate_gallery(
+        args.checkpoint,
+        args.data_root,
+        args.manifest,
+        args.output_dir,
+        device,
+        args.batch_size,
+        args.num_workers,
+    )
+    print(f"Generated {len(representatives)} overlays in {args.output_dir}")
     return 0
 
 
@@ -139,6 +183,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_audit(args)
     if args.command == "train":
         return run_train(args)
+    if args.command == "interpret":
+        return run_interpret(args)
     raise AssertionError(f"Unhandled command: {args.command}")
 
 

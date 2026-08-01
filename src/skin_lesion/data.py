@@ -12,7 +12,7 @@ from typing import Any, Literal, cast
 
 import torch
 from PIL import Image
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import DataLoader, Dataset, Sampler, WeightedRandomSampler
 from torchvision import transforms  # type: ignore[import-untyped]
 
 from skin_lesion.config import DatasetConfig
@@ -172,10 +172,13 @@ def build_loaders(
     batch_size: int,
     num_workers: int,
     pin_memory: bool,
+    sampling_strategy: str = "shuffle",
 ) -> tuple[dict[Split, DataLoader[dict[str, Any]]], list[ManifestEntry], list[str]]:
     """Create deterministic training, validation, and test loaders."""
     entries = load_manifest(manifest_path)
     class_names = list(dataset_config.classes)
+    if sampling_strategy not in {"shuffle", "weighted"}:
+        raise ValueError(f"Unsupported sampling strategy: {sampling_strategy}")
     generator = torch.Generator().manual_seed(dataset_config.seed)
     loaders: dict[Split, DataLoader[dict[str, Any]]] = {}
     for split in ("train", "validation", "test"):
@@ -186,10 +189,21 @@ def build_loaders(
             class_names,
             DomainTransforms(image_size, training=split == "train"),
         )
+        sampler: Sampler[int] | None = None
+        if split == "train" and sampling_strategy == "weighted":
+            counts = Counter(entry.class_name for entry in dataset.entries)
+            sample_weights = [1.0 / counts[entry.class_name] for entry in dataset.entries]
+            sampler = WeightedRandomSampler(
+                sample_weights,
+                num_samples=len(dataset),
+                replacement=True,
+                generator=generator,
+            )
         loaders[split] = DataLoader(
             dataset,
             batch_size=batch_size,
-            shuffle=split == "train",
+            shuffle=split == "train" and sampler is None,
+            sampler=sampler,
             num_workers=num_workers,
             pin_memory=pin_memory,
             persistent_workers=num_workers > 0,

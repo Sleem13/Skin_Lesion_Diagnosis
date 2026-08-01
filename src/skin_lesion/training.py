@@ -1,4 +1,4 @@
-"""ResNet50 baseline training, evaluation, and artifact writing."""
+"""Transfer-learning, evaluation, and artifact writing."""
 
 from __future__ import annotations
 
@@ -19,8 +19,15 @@ from torch.optim.lr_scheduler import CosineAnnealingLR
 from torch.utils.data import DataLoader
 
 from skin_lesion.data import Split
+from skin_lesion.losses import build_loss
 from skin_lesion.metrics import MetricsResult, classification_metrics
-from skin_lesion.modeling import freeze_backbone, trainable_parameters, unfreeze_final_stage
+from skin_lesion.modeling import (
+    classification_head_name,
+    fine_tune_module_names,
+    freeze_backbone,
+    trainable_parameters,
+    unfreeze_final_stage,
+)
 
 
 @dataclass(frozen=True)
@@ -41,15 +48,19 @@ class TrainingConfig:
     pin_memory: bool
     pretrained: bool
     dropout: float
+    loss_name: str
+    focal_gamma: float
+    sampling_strategy: str
+    backbone: str
 
 
 def load_training_config(path: Path) -> TrainingConfig:
     """Load baseline configuration and validate supported architecture settings."""
     with path.open("rb") as config_file:
         raw = tomllib.load(config_file)
-    training, model = raw["training"], raw["model"]
-    if model["backbone"] != "resnet50":
-        raise ValueError("Phase 1 supports only the ResNet50 baseline.")
+    training, model, loss = raw["training"], raw["model"], raw["loss"]
+    if model["backbone"] not in {"resnet50", "efficientnet_b0"}:
+        raise ValueError(f"Unsupported backbone: {model['backbone']}")
     config = TrainingConfig(
         seed=int(training["seed"]),
         image_size=int(training["image_size"]),
@@ -65,11 +76,17 @@ def load_training_config(path: Path) -> TrainingConfig:
         pin_memory=bool(training["pin_memory"]),
         pretrained=bool(model["pretrained"]),
         dropout=float(model["dropout"]),
+        loss_name=str(loss["name"]),
+        focal_gamma=float(loss["focal_gamma"]),
+        sampling_strategy=str(training["sampling_strategy"]),
+        backbone=str(model["backbone"]),
     )
     if min(config.batch_size, config.image_size) <= 0:
         raise ValueError("Image and batch sizes must be positive.")
     if min(config.epochs_head, config.epochs_finetune) < 0:
         raise ValueError("Epoch counts cannot be negative.")
+    if config.sampling_strategy not in {"shuffle", "weighted"}:
+        raise ValueError(f"Unsupported sampling strategy: {config.sampling_strategy}")
     return config
 
 
@@ -100,12 +117,16 @@ def run_training_epoch(
     criterion: nn.Module,
     optimizer: torch.optim.Optimizer,
     device: torch.device,
-    scaler: torch.amp.GradScaler,
+    scaler: torch.GradScaler,
     amp_enabled: bool,
+    trainable_module_names: tuple[str, ...],
     max_batches: int | None = None,
 ) -> float:
     """Train for one epoch and return sample-weighted mean loss."""
-    model.train()
+    # Keep frozen BatchNorm running statistics fixed during transfer learning.
+    model.eval()
+    for module_name in trainable_module_names:
+        model.get_submodule(module_name).train()
     total_loss, total_samples = 0.0, 0
     for batch_index, batch in enumerate(loader):
         if max_batches is not None and batch_index >= max_batches:
@@ -223,25 +244,35 @@ def train_baseline(
 ) -> Path:
     """Run frozen-head and final-stage fine-tuning, retaining best macro-F1 model."""
     model.to(device)
-    criterion = nn.CrossEntropyLoss(
-        weight=weights.to(device), label_smoothing=config.label_smoothing
+    criterion = build_loss(
+        config.loss_name,
+        weights.to(device),
+        label_smoothing=config.label_smoothing,
+        focal_gamma=config.focal_gamma,
     )
     amp_enabled = config.use_amp and device.type == "cuda"
-    scaler = torch.amp.GradScaler(device.type, enabled=amp_enabled)
+    scaler = torch.GradScaler(device.type, enabled=amp_enabled)
     stages = (
-        ("head", config.epochs_head, config.learning_rate_head, freeze_backbone),
+        (
+            "head",
+            config.epochs_head,
+            config.learning_rate_head,
+            freeze_backbone,
+            (classification_head_name(model),),
+        ),
         (
             "finetune",
             config.epochs_finetune,
             config.learning_rate_finetune,
             unfreeze_final_stage,
+            fine_tune_module_names(model),
         ),
     )
     history: list[dict[str, float | int | str]] = []
     best_score = -1.0
     best_path = output_dir / "best_model.pt"
     global_epoch = 0
-    for stage_name, epochs, learning_rate, configure_stage in stages:
+    for stage_name, epochs, learning_rate, configure_stage, trainable_module_names in stages:
         if epochs == 0:
             continue
         configure_stage(model)
@@ -259,6 +290,7 @@ def train_baseline(
                 device,
                 scaler,
                 amp_enabled,
+                trainable_module_names,
                 max_batches,
             )
             validation_loss, validation_results = evaluate(
@@ -283,6 +315,11 @@ def train_baseline(
             if score > best_score:
                 best_score = score
                 save_checkpoint(model, best_path, class_names, config, global_epoch, score)
+            print(
+                f"epoch={global_epoch} stage={stage_name} train_loss={training_loss:.4f} "
+                f"validation_loss={validation_loss:.4f} validation_macro_f1={score:.4f}",
+                flush=True,
+            )
             scheduler.step()
 
     output_dir.mkdir(parents=True, exist_ok=True)
