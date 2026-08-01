@@ -6,3 +6,7 @@
 *.pdf binary
 *.pptx binary
 *.png binary
+
+# Final ISIC-only training checkpoints are published through Git LFS.
+artifacts/isic-resnet50/best_model.pt filter=lfs diff=lfs merge=lfs -text
+artifacts/isic-efficientnet-b0/best_model.pt filter=lfs diff=lfs merge=lfs -text
