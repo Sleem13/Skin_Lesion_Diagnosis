@@ -31,6 +31,7 @@ def load_runtime(
 
 
 dataset_config = load_dataset_config(DATASET_CONFIG)
+st.session_state.setdefault("isic_prediction", None)
 
 with st.sidebar:
     st.subheader("Runtime")
@@ -48,6 +49,8 @@ with st.sidebar:
     st.subheader("Active scope")
     st.metric("Classes", "8 ISIC", border=True)
     st.metric("Audited images", "25,331", border=True)
+    if CHECKPOINT.exists():
+        st.badge("ResNet50 checkpoint ready", icon=":material/check_circle:", color="green")
     st.caption("Dermoscopic images only")
 
 st.title("ISIC lesion research classifier")
@@ -149,6 +152,6 @@ with st.expander("ISIC limitations", icon=":material/clinical_notes:"):
         - No prospective, external-hospital, demographic, calibration, or regulatory validation.
         - Skin-tone metadata and subgroup fairness evaluation are unavailable.
         - Duplicate detection reduces leakage but cannot correct label noise.
-        - Performance must be re-measured after the new eight-class training run.
+        - Current results are retrospective and do not establish real-world clinical performance.
         """
     )

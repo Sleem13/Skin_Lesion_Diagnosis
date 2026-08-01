@@ -23,9 +23,10 @@ The active ISIC-only pipeline provides:
 - CSV manifest and JSON audit summary output;
 - automated formatting, lint, type checks, and tests.
 
-No model has been trained on the new eight-class format yet. Historical composite-dataset reports
-remain in `reports/` for traceability, but their metrics and checkpoints must not be treated as
-results for the current ISIC-only scope.
+The first ISIC-only ResNet50 run is complete. The selected epoch-9 checkpoint reached validation
+macro F1 0.7066 and held-out test macro F1 0.7178. The checkpoint remains local and Git-ignored.
+Historical composite-dataset metrics and checkpoints must not be treated as results for the
+current ISIC-only scope.
 
 The former composite-dataset work is retained as historical documentation. Its metrics do not
 apply to the current eight-class scope. The original scan is summarized in
@@ -35,6 +36,10 @@ used for modeling.
 
 The current eight-class audit is documented in
 [`reports/isic_only_data_audit.md`](reports/isic_only_data_audit.md).
+The exact input transforms, split controls, imbalance handling, and post-training documentation
+checklist are recorded in [`docs/preprocessing.md`](docs/preprocessing.md).
+The completed ResNet50 environment, metrics, per-class results, and limitations are documented in
+[`reports/isic_resnet50_results.md`](reports/isic_resnet50_results.md).
 
 Phase 1 implementation and compute readiness are documented in
 [`reports/phase1_baseline_readiness.md`](reports/phase1_baseline_readiness.md).
@@ -121,9 +126,9 @@ python -m pip install -e ".[train,ui]"
 python -m streamlit run streamlit_app.py
 ```
 
-The UI has separate **ISIC inference** and **Train model** pages. Inference loads
-`artifacts/isic-resnet50/best_model.pt` after you train it. The training page can later launch an
-explicitly confirmed background CUDA run; opening the application never starts training.
+The UI has separate **ISIC inference** and **Train model** pages. Inference loads the local
+`artifacts/isic-resnet50/best_model.pt` checkpoint. The training page launches a background CUDA
+run only after explicit confirmation; opening the application never starts training.
 
 ## Quality checks
 
@@ -138,7 +143,8 @@ pytest
 
 The default preset uses ImageNet-pretrained ResNet50, weighted sampling, ordinary cross-entropy,
 a frozen-head stage, then staged unfreezing of `layer4`. Training uses mixed precision on CUDA and
-saves the checkpoint with the best validation macro F1. No ISIC-only training has been run yet.
+saves the checkpoint with the best validation macro F1. Treat a run as complete only after its
+process exits successfully and its final artifacts and metrics have been verified.
 
 ```powershell
 skin-lesion train --training-config config/isic_resnet50.toml --output-dir artifacts/isic-resnet50
