@@ -14,10 +14,3 @@ near_duplicate_hamming_distance = 4
 "Melanoma" = "isic"
 "Squamous cell carcinoma" = "isic"
 "Vascular lesions" = "isic"
-"Chickenpox" = "clinical"
-"Cowpox" = "clinical"
-"Healthy" = "clinical"
-"HFMD" = "clinical"
-"Measles" = "clinical"
-"Monkeypox" = "clinical"
-

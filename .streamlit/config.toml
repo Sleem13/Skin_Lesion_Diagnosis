@@ -1,0 +1,11 @@
+[theme]
+primaryColor = "#2E74B5"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F7FB"
+textColor = "#17324D"
+font = "sans-serif"
+baseRadius = "large"
+buttonRadius = "full"
+
+[server]
+maxUploadSize = 20

@@ -36,35 +36,6 @@ class MetricsResult:
     confusion_matrix: list[list[int]]
 
 
-def route_probabilities_by_domain(
-    probabilities: list[list[float]], class_domains: list[str]
-) -> list[list[float]]:
-    """Apply a two-stage proxy: choose a domain, then classify only within that domain."""
-    if not class_domains:
-        raise ValueError("At least one class domain is required.")
-    domains = list(dict.fromkeys(class_domains))
-    routed: list[list[float]] = []
-    for row in probabilities:
-        if len(row) != len(class_domains):
-            raise ValueError("Probability width must match the class-domain mapping.")
-        domain_scores = {
-            domain: sum(
-                score
-                for score, item_domain in zip(row, class_domains, strict=True)
-                if item_domain == domain
-            )
-            for domain in domains
-        }
-        selected_domain = max(domains, key=domain_scores.__getitem__)
-        masked = [
-            score if domain == selected_domain else 0.0
-            for score, domain in zip(row, class_domains, strict=True)
-        ]
-        total = sum(masked)
-        routed.append([score / total for score in masked] if total else masked)
-    return routed
-
-
 def classification_metrics(
     targets: list[int],
     probabilities: list[list[float]],

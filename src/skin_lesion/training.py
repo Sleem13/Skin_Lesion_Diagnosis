@@ -20,7 +20,7 @@ from torch.utils.data import DataLoader
 
 from skin_lesion.data import Split
 from skin_lesion.losses import build_loss
-from skin_lesion.metrics import MetricsResult, classification_metrics, route_probabilities_by_domain
+from skin_lesion.metrics import MetricsResult, classification_metrics
 from skin_lesion.modeling import (
     classification_head_name,
     fine_tune_module_names,
@@ -156,7 +156,6 @@ def evaluate(
     device: torch.device,
     class_names: list[str],
     max_batches: int | None = None,
-    class_domains: list[str] | None = None,
 ) -> tuple[float, dict[str, MetricsResult]]:
     """Evaluate overall and separately for each image domain."""
     model.eval()
@@ -170,8 +169,6 @@ def evaluate(
         logits = model(images)
         loss = criterion(logits, targets)
         probabilities = torch.softmax(logits, dim=1).cpu().tolist()
-        if class_domains is not None:
-            probabilities = route_probabilities_by_domain(probabilities, class_domains)
         target_values = targets.cpu().tolist()
         domains = list(batch["domain"])
         batch_size = len(target_values)

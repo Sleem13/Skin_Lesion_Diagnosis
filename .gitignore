@@ -190,6 +190,7 @@ reports/final/*.inspect.ndjson
 notebooks/*.executed.ipynb
 tmp/pdfs/
 tmp/presentation/
+.streamlit/secrets.toml
 *.pt
 *.pth
 *.ckpt

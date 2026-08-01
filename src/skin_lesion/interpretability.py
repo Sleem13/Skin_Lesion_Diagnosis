@@ -160,7 +160,8 @@ def _prepare_image(path: Path, image_size: int) -> tuple[Image.Image, torch.Tens
     return display, tensor_transform(display).unsqueeze(0)
 
 
-def _overlay(display: Image.Image, cam: torch.Tensor) -> Image.Image:
+def overlay_gradcam(display: Image.Image, cam: torch.Tensor) -> Image.Image:
+    """Blend a normalized Grad-CAM tensor over its display image."""
     values = (cam.detach().cpu().clamp(0, 1) * 255).to(torch.uint8).flatten().tolist()
     grayscale = Image.frombytes("L", (cam.shape[1], cam.shape[0]), bytes(values))
     heatmap = ImageOps.colorize(grayscale, black="#000046", white="#ff2800")
@@ -248,7 +249,7 @@ def generate_gallery(
     for index, representative in enumerate(representatives):
         display, tensor = _prepare_image(data_root / representative.path, image_size)
         cam = generate_gradcam(model, tensor.to(device), representative.predicted_index, layer_name)
-        overlay = _overlay(display, cam)
+        overlay = overlay_gradcam(display, cam)
         overlay.save(
             output_dir / f"{index + 1:02d}_{representative.selection}.jpg",
             quality=92,
