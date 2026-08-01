@@ -139,3 +139,8 @@ The first ISIC-only ResNet50 run completed successfully on August 1, 2026. It us
 Epoch 9 was selected by validation macro F1. The final validation and held-out test results,
 per-class metrics, runtime, environment, limitations, and checkpoint checksum are recorded in
 `reports/isic_resnet50_results.md`.
+
+The matching EfficientNet-B0 run completed successfully on August 1, 2026. Epoch 10 achieved
+validation macro F1 0.5806 and held-out test macro F1 0.6013. ResNet50 remains selected because
+its validation macro F1 is higher by 0.1260. The controlled comparison and EfficientNet checksum
+are recorded in `reports/isic_backbone_comparison.md`.

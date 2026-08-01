@@ -51,14 +51,20 @@ with st.sidebar:
     st.metric("Audited images", "25,331", border=True)
     if CHECKPOINT.exists():
         st.badge("ResNet50 checkpoint ready", icon=":material/check_circle:", color="green")
-    st.caption("Dermoscopic images only")
+    st.caption("Lesion-centered dermoscopy only; no healthy-skin class")
 
 st.title("ISIC lesion research classifier")
 st.caption("Eight dermoscopic lesion classes with duplicate-aware train/validation/test splits.")
 st.warning(
-    "Research and education only — not a diagnostic or triage device. "
+    "Research and education only - not a diagnostic or triage device. "
     "Do not use this output for medical decisions.",
     icon=":material/warning:",
+)
+st.warning(
+    "**Unsupported inputs:** healthy skin, images without a visible centered lesion, and "
+    "non-dermoscopic clinical photographs. The model has no healthy or unknown class and will "
+    "otherwise force every image into one of its eight lesion classes.",
+    icon=":material/block:",
 )
 
 if not CHECKPOINT.exists():
@@ -72,17 +78,32 @@ else:
         st.subheader("Analyze a dermoscopic image")
         with st.form("isic_prediction_form", border=False):
             uploaded = st.file_uploader(
-                "ISIC image",
+                "Lesion-centered ISIC image",
                 type=["jpg", "jpeg", "png", "webp"],
                 max_upload_size=20,
                 key="isic_image",
             )
+            input_confirmed = st.checkbox(
+                "I confirm this is a lesion-centered dermoscopic image. Healthy skin and "
+                "no-lesion images are unsupported.",
+                key="isic_scope_confirmed",
+            )
             submitted = st.form_submit_button(
-                "Run ISIC model", type="primary", icon=":material/play_arrow:"
+                "Compare supported lesion classes",
+                type="primary",
+                icon=":material/play_arrow:",
             )
 
     if submitted:
-        if uploaded is None:
+        if not input_confirmed:
+            st.session_state.isic_prediction = None
+            st.warning(
+                "Input not analyzed. Confirm that it is a lesion-centered dermoscopic image. "
+                "This model cannot determine whether skin is healthy or whether a lesion exists.",
+                icon=":material/no_photography:",
+            )
+        elif uploaded is None:
+            st.session_state.isic_prediction = None
             st.error("Upload an image before running the model.", icon=":material/error:")
         else:
             try:
@@ -107,9 +128,20 @@ else:
     prediction = st.session_state.isic_prediction
     if isinstance(prediction, ImagePrediction):
         st.subheader("Research output")
+        st.warning(
+            "This is a comparison among eight supported lesion classes, not lesion detection. "
+            "If the image shows healthy skin or no centered lesion, discard this output even "
+            "when its score is high.",
+            icon=":material/report:",
+        )
         with st.container(horizontal=True):
-            st.metric("Top class", prediction.predicted_class, border=True)
-            st.metric("Softmax score", prediction.confidence, format="percent", border=True)
+            st.metric("Most similar supported class", prediction.predicted_class, border=True)
+            st.metric(
+                "Relative softmax score",
+                prediction.confidence,
+                format="percent",
+                border=True,
+            )
 
         image_col, cam_col = st.columns(2)
         with image_col.container(border=True, height="stretch"):
@@ -130,7 +162,7 @@ else:
             .head(8)
         )
         with st.container(border=True):
-            st.subheader("Class probabilities")
+            st.subheader("Relative scores across supported classes")
             st.bar_chart(
                 probability_frame,
                 x="Class",
@@ -141,8 +173,8 @@ else:
             )
             st.dataframe(probability_frame, hide_index=True)
         st.warning(
-            "Softmax scores are not calibrated reliability. Grad-CAM does not prove clinically "
-            "valid reasoning.",
+            "Softmax scores are not calibrated certainty and cannot identify healthy or "
+            "out-of-scope inputs. Grad-CAM does not prove clinically valid reasoning.",
             icon=":material/info:",
         )
 
@@ -152,6 +184,8 @@ with st.expander("ISIC limitations", icon=":material/clinical_notes:"):
         - No prospective, external-hospital, demographic, calibration, or regulatory validation.
         - Skin-tone metadata and subgroup fairness evaluation are unavailable.
         - Duplicate detection reduces leakage but cannot correct label noise.
+        - There is no healthy-skin, no-lesion, unknown, or out-of-distribution class.
+        - A high softmax score does not establish that the input belongs to a supported class.
         - Current results are retrospective and do not establish real-world clinical performance.
         """
     )

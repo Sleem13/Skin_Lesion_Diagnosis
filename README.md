@@ -25,6 +25,8 @@ The active ISIC-only pipeline provides:
 
 The first ISIC-only ResNet50 run is complete. The selected epoch-9 checkpoint reached validation
 macro F1 0.7066 and held-out test macro F1 0.7178. The checkpoint remains local and Git-ignored.
+EfficientNet-B0 completed with validation macro F1 0.5806 and test macro F1 0.6013; ResNet50
+therefore remains selected using validation performance.
 Historical composite-dataset metrics and checkpoints must not be treated as results for the
 current ISIC-only scope.
 
@@ -40,6 +42,8 @@ The exact input transforms, split controls, imbalance handling, and post-trainin
 checklist are recorded in [`docs/preprocessing.md`](docs/preprocessing.md).
 The completed ResNet50 environment, metrics, per-class results, and limitations are documented in
 [`reports/isic_resnet50_results.md`](reports/isic_resnet50_results.md).
+The controlled ResNet50-versus-EfficientNet-B0 decision is documented in
+[`reports/isic_backbone_comparison.md`](reports/isic_backbone_comparison.md).
 
 Phase 1 implementation and compute readiness are documented in
 [`reports/phase1_baseline_readiness.md`](reports/phase1_baseline_readiness.md).
