@@ -1,0 +1,23 @@
+[dataset]
+image_extensions = [".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"]
+validation_fraction = 0.15
+test_fraction = 0.15
+seed = 42
+near_duplicate_hamming_distance = 4
+
+[classes]
+"Actinic keratoses" = "isic"
+"Basal cell carcinoma" = "isic"
+"Benign keratosis-like lesions" = "isic"
+"Dermatofibroma" = "isic"
+"Melanocytic nevi" = "isic"
+"Melanoma" = "isic"
+"Squamous cell carcinoma" = "isic"
+"Vascular lesions" = "isic"
+"Chickenpox" = "clinical"
+"Cowpox" = "clinical"
+"Healthy" = "clinical"
+"HFMD" = "clinical"
+"Measles" = "clinical"
+"Monkeypox" = "clinical"
+
