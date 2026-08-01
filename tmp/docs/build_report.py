@@ -35,119 +35,145 @@ LIGHT = "F2F4F7"
 PALE_BLUE = "E8EEF5"
 RED = "9B1C1C"
 
+SHORT_NAMES = ["AK", "BCC", "BKL", "DF", "NV", "MEL", "SCC", "VASC"]
 
-def load_metrics(folder: str):
-    path = ROOT / "artifacts" / folder / "test_metrics.json"
+
+def load_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-baseline = load_metrics("resnet50-baseline")
-focal = load_metrics("phase2-focal")
-sampler = load_metrics("phase2-weighted-sampler")
-efficient = load_metrics("phase3-efficientnet-b0")
-audit = json.loads((ROOT / "data" / "processed" / "audit_summary.json").read_text())
+audit = load_json(ROOT / "data" / "processed" / "audit_summary.json")
+resnet_validation = load_json(ROOT / "artifacts" / "isic-resnet50" / "validation_metrics.json")
+resnet_test = load_json(ROOT / "artifacts" / "isic-resnet50" / "test_metrics.json")
+efficient_validation = load_json(
+    ROOT / "artifacts" / "isic-efficientnet-b0" / "validation_metrics.json"
+)
+efficient_test = load_json(ROOT / "artifacts" / "isic-efficientnet-b0" / "test_metrics.json")
 
 
-def create_charts():
+def create_charts() -> None:
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9})
+
     counts = audit["class_counts"]
     labels = list(counts)
     values = [counts[label] for label in labels]
-    colors = ["#2D6A8A"] * 8 + ["#EF8354"] * 6
-    fig, ax = plt.subplots(figsize=(7.4, 4.6))
     order = np.argsort(values)
+    fig, ax = plt.subplots(figsize=(7.2, 4.3))
     ax.barh(
-        [labels[i] for i in order], [values[i] for i in order], color=[colors[i] for i in order]
+        [labels[index] for index in order],
+        [values[index] for index in order],
+        color="#2E74B5",
     )
     ax.set_xlabel("Images")
-    ax.set_title("Audited class distribution (n = 36,656)", loc="left", fontweight="bold")
+    ax.set_title("Audited ISIC class distribution (n = 25,331)", loc="left", fontweight="bold")
     ax.grid(axis="x", alpha=0.2)
     fig.tight_layout()
-    fig.savefig(ASSETS / "class_distribution.png", dpi=180, bbox_inches="tight")
+    fig.savefig(ASSETS / "class_distribution.png", dpi=190, bbox_inches="tight")
     plt.close(fig)
 
-    run_names = ["Weighted CE", "Focal", "Weighted sampler", "EfficientNet-B0"]
-    datasets = [baseline, focal, sampler, efficient]
-    scopes = ["overall", "isic", "clinical"]
-    x = np.arange(len(run_names))
-    width = 0.23
-    fig, ax = plt.subplots(figsize=(7.4, 3.7))
-    for offset, scope, color in zip(
-        (-width, 0, width), scopes, ("#17324D", "#2D6A8A", "#EF8354"), strict=True
-    ):
-        vals = [data[scope]["aggregate"]["macro_f1"] for data in datasets]
-        ax.bar(x + offset, vals, width, label=scope.title(), color=color)
-    ax.set_xticks(x, run_names)
-    ax.set_ylim(0.5, 1.02)
-    ax.set_ylabel("Macro F1")
-    ax.set_title("Controlled experiment comparison", loc="left", fontweight="bold")
-    ax.legend(frameon=False, ncol=3, loc="lower left")
-    ax.grid(axis="y", alpha=0.2)
-    fig.tight_layout()
-    fig.savefig(ASSETS / "model_comparison.png", dpi=180, bbox_inches="tight")
-    plt.close(fig)
-
-    matrix = np.array(sampler["overall"]["confusion_matrix"])
-    short = [
-        "AK",
-        "BCC",
-        "BKL",
-        "DF",
-        "NV",
-        "MEL",
-        "SCC",
-        "VASC",
-        "CHP",
-        "CWP",
-        "HLT",
-        "HFMD",
-        "MSL",
-        "MKP",
+    validation_scores = [
+        resnet_validation["overall"]["aggregate"]["macro_f1"],
+        efficient_validation["overall"]["aggregate"]["macro_f1"],
     ]
+    test_scores = [
+        resnet_test["overall"]["aggregate"]["macro_f1"],
+        efficient_test["overall"]["aggregate"]["macro_f1"],
+    ]
+    x = np.arange(2)
+    width = 0.34
+    fig, ax = plt.subplots(figsize=(6.8, 3.5))
+    ax.bar(x - width / 2, validation_scores, width, label="Validation", color="#17324D")
+    ax.bar(x + width / 2, test_scores, width, label="Test", color="#2E74B5")
+    ax.set_xticks(x, ["ResNet50", "EfficientNet-B0"])
+    ax.set_ylim(0, 0.85)
+    ax.set_ylabel("Macro F1")
+    ax.set_title("Backbone comparison under a shared protocol", loc="left", fontweight="bold")
+    ax.legend(frameon=False)
+    ax.grid(axis="y", alpha=0.2)
+    for positions, scores in ((x - width / 2, validation_scores), (x + width / 2, test_scores)):
+        for position, score in zip(positions, scores, strict=True):
+            ax.text(position, score + 0.02, f"{score:.3f}", ha="center", fontsize=8)
+    fig.tight_layout()
+    fig.savefig(ASSETS / "model_comparison.png", dpi=190, bbox_inches="tight")
+    plt.close(fig)
+
+    matrix = np.array(resnet_test["overall"]["confusion_matrix"])
     row_sums = matrix.sum(axis=1, keepdims=True)
     normalized = np.divide(matrix, row_sums, where=row_sums != 0)
-    fig, ax = plt.subplots(figsize=(6.7, 5.8))
+    fig, ax = plt.subplots(figsize=(6.2, 5.2))
     image = ax.imshow(normalized, cmap="Blues", vmin=0, vmax=1)
-    ax.set_xticks(range(14), short, rotation=45, ha="right")
-    ax.set_yticks(range(14), short)
+    ax.set_xticks(range(8), SHORT_NAMES, rotation=45, ha="right")
+    ax.set_yticks(range(8), SHORT_NAMES)
     ax.set_xlabel("Predicted class")
     ax.set_ylabel("True class")
-    ax.set_title(
-        "Selected-model test confusion matrix (row normalized)", loc="left", fontweight="bold"
-    )
+    ax.set_title("Selected ResNet50 confusion matrix (row normalized)", loc="left", fontweight="bold")
     fig.colorbar(image, ax=ax, fraction=0.046, pad=0.04)
     fig.tight_layout()
-    fig.savefig(ASSETS / "confusion_matrix.png", dpi=180, bbox_inches="tight")
+    fig.savefig(ASSETS / "confusion_matrix.png", dpi=190, bbox_inches="tight")
+    plt.close(fig)
+
+    per_class = resnet_test["overall"]["per_class"]
+    sensitivities = [per_class[name]["sensitivity"] for name in per_class]
+    fig, ax = plt.subplots(figsize=(7.0, 3.4))
+    bars = ax.bar(SHORT_NAMES, sensitivities, color="#2E74B5")
+    ax.set_ylim(0, 1.08)
+    ax.set_ylabel("Sensitivity")
+    ax.set_title("Held-out sensitivity by class", loc="left", fontweight="bold")
+    ax.grid(axis="y", alpha=0.2)
+    for bar, value in zip(bars, sensitivities, strict=True):
+        ax.text(bar.get_x() + bar.get_width() / 2, value + 0.025, f"{value:.2f}", ha="center", fontsize=8)
+    fig.tight_layout()
+    fig.savefig(ASSETS / "class_sensitivity.png", dpi=190, bbox_inches="tight")
+    plt.close(fig)
+
+    history_path = ROOT / "artifacts" / "isic-resnet50" / "history.csv"
+    rows = history_path.read_text(encoding="utf-8").strip().splitlines()
+    header = rows[0].split(",")
+    records = [dict(zip(header, row.split(","), strict=True)) for row in rows[1:]]
+    epochs = [int(row["epoch"]) for row in records]
+    train_loss = [float(row["train_loss"]) for row in records]
+    validation_loss = [float(row["validation_loss"]) for row in records]
+    validation_f1 = [float(row["validation_macro_f1"]) for row in records]
+    fig, left = plt.subplots(figsize=(7.0, 3.5))
+    left.plot(epochs, train_loss, marker="o", label="Training loss", color="#64748B")
+    left.plot(epochs, validation_loss, marker="o", label="Validation loss", color="#17324D")
+    left.set_xlabel("Epoch")
+    left.set_ylabel("Loss")
+    right = left.twinx()
+    right.plot(epochs, validation_f1, marker="s", label="Validation macro F1", color="#2E74B5")
+    right.set_ylabel("Macro F1")
+    lines = left.get_lines() + right.get_lines()
+    left.legend(lines, [line.get_label() for line in lines], frameon=False, loc="center right")
+    left.set_title("ResNet50 training history", loc="left", fontweight="bold")
+    left.grid(alpha=0.2)
+    fig.tight_layout()
+    fig.savefig(ASSETS / "training_history.png", dpi=190, bbox_inches="tight")
     plt.close(fig)
 
 
-create_charts()
-
-
-def set_cell_shading(cell, fill):
+def set_cell_shading(cell, fill: str) -> None:
     tc_pr = cell._tc.get_or_add_tcPr()
-    shd = tc_pr.find(qn("w:shd"))
-    if shd is None:
-        shd = OxmlElement("w:shd")
-        tc_pr.append(shd)
-    shd.set(qn("w:fill"), fill)
+    shading = tc_pr.find(qn("w:shd"))
+    if shading is None:
+        shading = OxmlElement("w:shd")
+        tc_pr.append(shading)
+    shading.set(qn("w:fill"), fill)
 
 
-def set_repeat_header(row):
+def set_repeat_header(row) -> None:
     tr_pr = row._tr.get_or_add_trPr()
     element = OxmlElement("w:tblHeader")
     element.set(qn("w:val"), "true")
     tr_pr.append(element)
 
 
-def set_picture_alt_text(inline_shape, text):
-    """Set accessible title and description on an inline picture."""
-    doc_pr = inline_shape._inline.docPr
-    doc_pr.set("title", text)
-    doc_pr.set("descr", text)
+def set_picture_alt_text(inline_shape, text: str) -> None:
+    properties = inline_shape._inline.docPr
+    properties.set("title", text)
+    properties.set("descr", text)
 
 
-def set_run(run, size=None, bold=None, color=None, italic=None, font="Calibri"):
+def set_run(run, size=None, bold=None, color=None, italic=None, font="Calibri") -> None:
     run.font.name = font
     run._element.get_or_add_rPr().rFonts.set(qn("w:ascii"), font)
     run._element.get_or_add_rPr().rFonts.set(qn("w:hAnsi"), font)
@@ -161,40 +187,46 @@ def set_run(run, size=None, bold=None, color=None, italic=None, font="Calibri"):
         run.font.color.rgb = RGBColor.from_string(color)
 
 
-def add_page_number(paragraph):
+def add_page_number(paragraph) -> None:
     paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT
     run = paragraph.add_run("Page ")
     set_run(run, 9, color=MUTED)
-    fld = OxmlElement("w:fldSimple")
-    fld.set(qn("w:instr"), "PAGE")
-    paragraph._p.append(fld)
+    field = OxmlElement("w:fldSimple")
+    field.set(qn("w:instr"), "PAGE")
+    paragraph._p.append(field)
 
 
-def configure_styles(doc):
-    section = doc.sections[0]
+def clear_body(document: Document) -> None:
+    body = document._element.body
+    for child in list(body):
+        if child.tag != qn("w:sectPr"):
+            body.remove(child)
+
+
+def configure_styles(document: Document) -> None:
+    section = document.sections[0]
     section.page_width = Inches(8.5)
     section.page_height = Inches(11)
-    section.top_margin = Inches(1)
-    section.right_margin = Inches(1)
-    section.bottom_margin = Inches(1)
-    section.left_margin = Inches(1)
-    section.header_distance = Inches(0.492)
-    section.footer_distance = Inches(0.492)
+    section.top_margin = Inches(0.85)
+    section.right_margin = Inches(0.85)
+    section.bottom_margin = Inches(0.8)
+    section.left_margin = Inches(0.85)
+    section.header_distance = Inches(0.42)
+    section.footer_distance = Inches(0.42)
 
-    normal = doc.styles["Normal"]
+    normal = document.styles["Normal"]
     normal.font.name = "Calibri"
-    normal.font.size = Pt(11)
+    normal.font.size = Pt(10.5)
     normal.paragraph_format.space_before = Pt(0)
-    normal.paragraph_format.space_after = Pt(6)
-    normal.paragraph_format.line_spacing = 1.10
+    normal.paragraph_format.space_after = Pt(5)
+    normal.paragraph_format.line_spacing = 1.08
 
-    specs = {
-        "Heading 1": (16, BLUE, 16, 8),
-        "Heading 2": (13, BLUE, 12, 6),
-        "Heading 3": (12, DARK_BLUE, 8, 4),
-    }
-    for name, (size, color, before, after) in specs.items():
-        style = doc.styles[name]
+    for name, size, color, before, after in (
+        ("Heading 1", 16, BLUE, 12, 6),
+        ("Heading 2", 13, BLUE, 9, 4),
+        ("Heading 3", 11.5, DARK_BLUE, 6, 3),
+    ):
+        style = document.styles[name]
         style.font.name = "Calibri"
         style.font.size = Pt(size)
         style.font.bold = True
@@ -204,359 +236,301 @@ def configure_styles(doc):
         style.paragraph_format.keep_with_next = True
 
     for name in ("List Bullet", "List Number"):
-        style = doc.styles[name]
+        style = document.styles[name]
         style.font.name = "Calibri"
-        style.font.size = Pt(11)
-        style.paragraph_format.left_indent = Inches(0.5)
-        style.paragraph_format.first_line_indent = Inches(-0.25)
-        style.paragraph_format.space_after = Pt(8)
-        style.paragraph_format.line_spacing = 1.167
+        style.font.size = Pt(10.5)
+        style.paragraph_format.left_indent = Inches(0.45)
+        style.paragraph_format.first_line_indent = Inches(-0.22)
+        style.paragraph_format.space_after = Pt(4)
 
-    caption = doc.styles["Caption"]
+    caption = document.styles["Caption"]
     caption.font.name = "Calibri"
-    caption.font.size = Pt(9)
+    caption.font.size = Pt(8.5)
     caption.font.italic = True
     caption.font.color.rgb = RGBColor.from_string(MUTED)
-    caption.paragraph_format.space_before = Pt(4)
-    caption.paragraph_format.space_after = Pt(8)
+    caption.paragraph_format.space_before = Pt(3)
+    caption.paragraph_format.space_after = Pt(6)
 
-    if "Callout" not in doc.styles:
-        callout = doc.styles.add_style("Callout", WD_STYLE_TYPE.PARAGRAPH)
+    if "Callout" not in document.styles:
+        callout = document.styles.add_style("Callout", WD_STYLE_TYPE.PARAGRAPH)
     else:
-        callout = doc.styles["Callout"]
+        callout = document.styles["Callout"]
     callout.font.name = "Calibri"
-    callout.font.size = Pt(11)
+    callout.font.size = Pt(10.5)
     callout.font.bold = True
     callout.font.color.rgb = RGBColor.from_string(NAVY)
-    callout.paragraph_format.space_before = Pt(8)
-    callout.paragraph_format.space_after = Pt(10)
-    callout.paragraph_format.left_indent = Inches(0.18)
+    callout.paragraph_format.space_before = Pt(6)
+    callout.paragraph_format.space_after = Pt(8)
+    callout.paragraph_format.left_indent = Inches(0.15)
 
 
-def add_table(doc, headers, rows, weights, font_size=9):
-    table = doc.add_table(rows=1, cols=len(headers))
+def add_table(document, headers, rows, weights, font_size=8.2):
+    table = document.add_table(rows=1, cols=len(headers))
     table.style = "Table Grid"
     table.autofit = False
     header = table.rows[0]
     set_repeat_header(header)
-    for i, text in enumerate(headers):
-        cell = header.cells[i]
+    for index, text in enumerate(headers):
+        cell = header.cells[index]
         set_cell_shading(cell, LIGHT)
         cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-        p = cell.paragraphs[0]
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.paragraph_format.space_after = Pt(0)
-        run = p.add_run(str(text))
-        set_run(run, font_size, bold=True, color=NAVY)
+        paragraph = cell.paragraphs[0]
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        paragraph.paragraph_format.space_after = Pt(0)
+        set_run(paragraph.add_run(str(text)), font_size, bold=True, color=NAVY)
     for row in rows:
         cells = table.add_row().cells
-        for i, value in enumerate(row):
-            cells[i].vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-            p = cells[i].paragraphs[0]
-            p.alignment = WD_ALIGN_PARAGRAPH.LEFT if i == 0 else WD_ALIGN_PARAGRAPH.CENTER
-            p.paragraph_format.space_after = Pt(0)
-            set_run(p.add_run(str(value)), font_size)
-    apply_table_geometry(table, column_widths_from_weights(weights, 9360), indent_dxa=120)
-    doc.add_paragraph().paragraph_format.space_after = Pt(0)
+        for index, value in enumerate(row):
+            cells[index].vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            paragraph = cells[index].paragraphs[0]
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.LEFT if index == 0 else WD_ALIGN_PARAGRAPH.CENTER
+            paragraph.paragraph_format.space_after = Pt(0)
+            set_run(paragraph.add_run(str(value)), font_size)
+    apply_table_geometry(table, column_widths_from_weights(weights, 9792), indent_dxa=120)
+    spacer = document.add_paragraph()
+    spacer.paragraph_format.space_after = Pt(0)
     return table
 
 
-def add_figure(doc, path, caption, width=6.2):
-    p = doc.add_paragraph()
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p.paragraph_format.keep_with_next = True
-    picture = p.add_run().add_picture(str(path), width=Inches(width))
+def add_figure(document, path: Path, caption: str, width=6.4) -> None:
+    paragraph = document.add_paragraph()
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    paragraph.paragraph_format.keep_with_next = True
+    picture = paragraph.add_run().add_picture(str(path), width=Inches(width))
     set_picture_alt_text(picture, caption)
-    cp = doc.add_paragraph(caption, style="Caption")
-    cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    caption_paragraph = document.add_paragraph(caption, style="Caption")
+    caption_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
 
-doc = Document()
-configure_styles(doc)
-section = doc.sections[0]
+def add_page_title(document, title: str, subtitle: str | None = None) -> None:
+    document.add_heading(title, level=1)
+    if subtitle:
+        paragraph = document.add_paragraph(subtitle)
+        paragraph.paragraph_format.space_after = Pt(8)
+        for run in paragraph.runs:
+            set_run(run, 10, color=MUTED, italic=True)
+
+
+create_charts()
+
+document = Document(OUT) if OUT.exists() else Document()
+clear_body(document)
+configure_styles(document)
+section = document.sections[0]
+
 header = section.header.paragraphs[0]
-header.text = "Composite ISIC 2019 Classification | Research Report"
+header.text = "ISIC 2019 Skin Lesion Classification | Final Research Report"
 header.alignment = WD_ALIGN_PARAGRAPH.RIGHT
 for run in header.runs:
     set_run(run, 8.5, color=MUTED)
-add_page_number(section.footer.paragraphs[0])
 
-# Editorial cover override.
-for _ in range(5):
-    doc.add_paragraph()
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-set_run(p.add_run("DEEP LEARNING RESEARCH REPORT"), 11, bold=True, color=BLUE)
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-p.paragraph_format.space_after = Pt(8)
-set_run(
-    p.add_run("Multi-Class Skin Lesion and Viral Skin Disease Classification"),
-    27,
-    bold=True,
-    color=NAVY,
-)
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-p.paragraph_format.space_after = Pt(30)
-set_run(
-    p.add_run("Composite ISIC 2019 Dataset | Transfer Learning with PyTorch"), 15, color=DARK_BLUE
-)
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-set_run(p.add_run("Muhammad"), 12, bold=True, color=NAVY)
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-set_run(p.add_run("August 1, 2026"), 11, color=MUTED)
+footer = section.footer.paragraphs[0]
+footer.clear()
+add_page_number(footer)
+
+# Cover
 for _ in range(4):
-    doc.add_paragraph()
-p = doc.add_paragraph(style="Callout")
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    document.add_paragraph()
+paragraph = document.add_paragraph()
+paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+set_run(paragraph.add_run("FINAL DEEP LEARNING RESEARCH REPORT"), 11, bold=True, color=BLUE)
+paragraph = document.add_paragraph()
+paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+paragraph.paragraph_format.space_after = Pt(8)
+set_run(paragraph.add_run("ISIC 2019 Skin Lesion Classification"), 28, bold=True, color=NAVY)
+paragraph = document.add_paragraph()
+paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+paragraph.paragraph_format.space_after = Pt(24)
+set_run(paragraph.add_run("Eight-class dermoscopic transfer learning with PyTorch"), 15, color=DARK_BLUE)
+paragraph = document.add_paragraph()
+paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+set_run(paragraph.add_run("Muhammad"), 12, bold=True, color=NAVY)
+paragraph = document.add_paragraph()
+paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+set_run(paragraph.add_run("August 1, 2026"), 10.5, color=MUTED)
+for _ in range(4):
+    document.add_paragraph()
+paragraph = document.add_paragraph(style="Callout")
+paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+set_run(paragraph.add_run("Research and education only - not a diagnostic device"), 11, bold=True, color=RED)
+document.add_page_break()
+
+# Page 2
+add_page_title(document, "Abstract and final scope")
+document.add_paragraph(
+    "This project implements an eight-class ISIC 2019 dermoscopic lesion classifier using a manifest-driven PyTorch transfer-learning pipeline. Exact and perceptual duplicate grouping precedes a deterministic, approximately stratified 70/15/15 split. ResNet50 and EfficientNet-B0 were trained under the same weighted-sampling and staged fine-tuning protocol. ResNet50 was selected at epoch 9 using validation macro F1 0.7066 and achieved held-out test macro F1 0.7178 and macro AUROC 0.9554."
+)
+document.add_heading("Scope correction", level=2)
+document.add_paragraph(
+    "The initial PRD described a 14-class composite dataset. The final implementation intentionally uses only the eight official ISIC dermoscopic lesion classes. The 11,325 unrelated clinical photographs are preserved locally but excluded from the active pipeline and Git. Historical composite results do not describe the final model."
+)
+paragraph = document.add_paragraph(style="Callout")
 set_run(
-    p.add_run("Research and education only - not a diagnostic device"), 11, bold=True, color=RED
+    paragraph.add_run(
+        "Unsupported: healthy skin, images without a centered lesion, clinical photographs, and unknown conditions. The model must still choose among its eight lesion labels."
+    ),
+    10.5,
+    bold=True,
+    color=RED,
 )
-doc.add_page_break()
+document.add_heading("Research objective", level=2)
+for text in (
+    "Audit ISIC images and prevent duplicate leakage across splits.",
+    "Train and compare ResNet50 and EfficientNet-B0 using balanced metrics.",
+    "Provide reproducible evaluation, error analysis, Grad-CAM research output, and a guarded local interface.",
+    "Maintain explicit non-diagnostic framing in every final deliverable.",
+):
+    document.add_paragraph(text, style="List Bullet")
+document.add_page_break()
 
-doc.add_heading("Abstract", level=1)
-doc.add_paragraph(
-    "This study develops and evaluates a reproducible transfer-learning pipeline for a composite "
-    "36,656-image dataset containing eight dermoscopic lesion classes and six clinical-photo "
-    "infectious or healthy classes. A pre-split vendor layout was rejected after 319 exact-duplicate "
-    "groups were found across its train, validation, and test folders. A duplicate-aware 70/15/15 "
-    "split, domain-aware augmentation, mixed-precision training, and macro-focused evaluation were "
-    "implemented. Weighted sampling with ordinary cross-entropy improved ResNet50 test macro F1 "
-    "from 0.800 to 0.831 and ISIC macro F1 from 0.666 to 0.714. EfficientNet-B0 reached 0.729 macro "
-    "F1 and was rejected. The selected model achieved 0.986 clinical-domain macro F1 but only 0.714 "
-    "on dermoscopic images, demonstrating a major domain-performance gap. Grad-CAM and error analysis "
-    "show high-confidence failures and emphasize that the model is an educational research artifact, "
-    "not a clinical diagnostic system."
+# Page 3
+add_page_title(document, "1. Dataset audit and leakage controls")
+document.add_paragraph(
+    "The active dataset contains 25,331 readable ISIC images across eight classes. Melanocytic nevi accounts for 50.8% of images, while Dermatofibroma and Vascular lesions each contain fewer than 260 images."
 )
-
-doc.add_heading("1. Introduction", level=1)
-doc.add_paragraph(
-    "Visual skin-condition classification combines two difficult but clinically distinct tasks: "
-    "dermoscopic lesion differentiation and infectious-rash recognition. The delivered dataset "
-    "places both tasks in one 14-class label space. That construction is technically interesting, "
-    "but it creates a risk that a model learns acquisition-domain cues rather than disease morphology."
-)
-doc.add_paragraph(
-    "The project objective was to build a reproducible PyTorch transfer-learning system, report "
-    "macro and per-class metrics, compare at least two backbones, address imbalance, and provide "
-    "interpretability. Clinical deployment, regulatory claims, and patient-facing use are explicitly "
-    "outside scope."
-)
-
-doc.add_heading("2. Dataset and Audit", level=1)
-doc.add_heading("2.1 Composition", level=2)
-doc.add_paragraph(
-    "The audited dataset contains 25,331 ISIC-domain images and 11,325 clinical-domain images. "
-    "Melanocytic nevi is the largest class (12,875), while Dermatofibroma is the smallest (239), "
-    "a 53.9-to-1 imbalance. All 36,656 JPEG images were readable."
-)
-add_figure(
-    doc,
-    ASSETS / "class_distribution.png",
-    "Figure 1. Audited image counts by class and capture domain.",
-)
-
-doc.add_heading("2.2 Leakage and provenance", level=2)
-doc.add_paragraph(
-    "The supplied train, validation, and test folders contained 319 exact-duplicate groups spanning "
-    "multiple splits (641 images). Consequently, the original split assignments were discarded. "
-    "SHA-256 and perceptual dHash grouping were performed before deterministic stratified assignment, "
-    "with each candidate duplicate cluster kept in a single split."
-)
-doc.add_paragraph(
-    "Two byte-identical cross-class conflicts were found between Melanocytic nevi and Melanoma. The "
-    "bundled dataset README also identifies a different Kaggle package and merged-source lineage than "
-    "the initial PRD. The clinical subset license remains unresolved; this limits external publication "
-    "of source-image derivatives."
-)
-
-doc.add_heading("3. Methods", level=1)
-doc.add_heading("3.1 Preprocessing and augmentation", level=2)
-doc.add_paragraph(
-    "All inputs were resized and center-cropped to 224 by 224 pixels for evaluation and normalized "
-    "with ImageNet statistics. Dermoscopic training images used random resized crops, horizontal and "
-    "vertical flips, rotation, and restrained color jitter. Clinical images used wider crop variation, "
-    "horizontal flips, smaller rotation, and stronger lighting/color variation."
-)
-doc.add_heading("3.2 Transfer learning", level=2)
-doc.add_paragraph(
-    "ImageNet-pretrained backbones were trained in two stages: two epochs with only the classification "
-    "head trainable, followed by eight epochs with the final feature stage unfrozen. Frozen BatchNorm "
-    "statistics remained fixed. AdamW, cosine learning-rate scheduling, deterministic seed 42, and "
-    "CUDA mixed precision were used. The best validation macro-F1 checkpoint was retained."
-)
-doc.add_heading("3.3 Architecture decision", level=2)
-doc.add_paragraph(
-    "A two-stage routing proxy aggregated the selected model's class posteriors into ISIC versus "
-    "clinical domains before choosing a class within the selected domain. It achieved the same test "
-    "macro F1 as direct unified inference (0.830563) and changed no final decisions. The unified "
-    "14-class head was retained because it is simpler and avoids routing-error propagation."
-)
-doc.add_heading("3.4 Evaluation", level=2)
-doc.add_paragraph(
-    "Evaluation includes accuracy, balanced accuracy, macro F1, one-vs-rest macro AUROC, per-class "
-    "sensitivity and specificity, and confusion matrices. Metrics are reported overall and separately "
-    "for the ISIC and clinical domains."
-)
-
-doc.add_heading("4. Controlled Experiments", level=1)
-rows = [
-    ("ResNet50", "Weighted CE", "Shuffle", "0.800", "0.666", "0.981"),
-    ("ResNet50", "Weighted focal", "Shuffle", "0.783", "0.642", "0.973"),
-    ("ResNet50", "Cross-entropy", "Weighted", "0.831", "0.714", "0.986"),
-    ("EfficientNet-B0", "Cross-entropy", "Weighted", "0.729", "0.570", "0.945"),
-]
+add_figure(document, ASSETS / "class_distribution.png", "Figure 1. Audited image count by supported ISIC class.", 6.25)
+document.add_heading("Duplicate-aware split", level=2)
 add_table(
-    doc,
-    ["Backbone", "Loss", "Sampling", "Overall F1", "ISIC F1", "Clinical F1"],
-    rows,
-    [1.5, 1.45, 1.05, 0.83, 0.83, 0.84],
+    document,
+    ["Split", "Images", "Purpose"],
+    [("Train", "17,733", "Parameter optimization"), ("Validation", "3,800", "Checkpoint selection"), ("Test", "3,798", "Final held-out evaluation")],
+    [1.2, 1.0, 3.8],
+    9,
+)
+document.add_paragraph(
+    "The audit found 50 exact duplicate groups and 1,303 perceptual near-duplicate candidate groups. Two exact cross-class groups and 633 near-duplicate cross-class candidates remain error-analysis risks. Each group is assigned to one partition only."
+)
+document.add_page_break()
+
+# Page 4
+add_page_title(document, "2. Preprocessing and training protocol")
+document.add_heading("Input pipeline", level=2)
+document.add_paragraph(
+    "Training inputs use random resized crop to 224 x 224, horizontal and vertical flips, rotation within plus or minus 25 degrees, restrained color jitter, tensor conversion, and ImageNet normalization. Validation, test, and Streamlit inference use deterministic resize, center crop, and identical normalization."
+)
+document.add_heading("Imbalance and transfer learning", level=2)
+document.add_paragraph(
+    "An inverse-frequency WeightedRandomSampler draws 17,733 samples per epoch with replacement. The objective is ordinary cross-entropy, avoiding double correction. ImageNet-pretrained backbones train for two head-only epochs, then eight final-stage fine-tuning epochs. AdamW, cosine annealing, seed 42, and CUDA mixed precision are used."
+)
+add_figure(document, ASSETS / "training_history.png", "Figure 2. ResNet50 training and validation history; epoch 9 was selected.", 6.35)
+document.add_heading("Environment", level=2)
+add_table(
+    document,
+    ["Component", "Verified value"],
+    [("PyTorch", "2.5.1+cu121"), ("torchvision", "0.20.1+cu121"), ("CUDA", "12.1"), ("GPU", "NVIDIA RTX 2000 Ada Generation")],
+    [1.6, 4.4],
+    9,
+)
+document.add_page_break()
+
+# Page 5
+add_page_title(document, "3. Backbone comparison and selection")
+document.add_paragraph(
+    "The backbones used the same audited manifest, transforms, sampling strategy, optimizer schedule, epoch budget, and validation checkpoint rule. ResNet50 was selected using validation macro F1 before the test comparison was interpreted."
+)
+add_table(
+    document,
+    ["Backbone", "Epoch", "Val F1", "Test acc.", "Bal. acc.", "Test F1", "AUROC"],
+    [("ResNet50", "9", "0.7066", "0.7823", "0.7146", "0.7178", "0.9554"), ("EfficientNet-B0", "10", "0.5806", "0.7027", "0.6606", "0.6013", "0.9276")],
+    [1.6, 0.55, 0.8, 0.85, 0.85, 0.8, 0.85],
+    8.2,
+)
+add_figure(document, ASSETS / "model_comparison.png", "Figure 3. Validation and held-out test macro F1 by backbone.", 6.15)
+paragraph = document.add_paragraph(style="Callout")
+set_run(paragraph.add_run("Decision: ResNet50 remains selected because validation macro F1 is higher by 0.1260."), 10.5, bold=True, color=NAVY)
+document.add_paragraph(
+    "EfficientNet-B0 is approximately 82.7% smaller on disk, but the current objective prioritizes balanced classification quality over checkpoint size."
+)
+document.add_page_break()
+
+# Page 6
+add_page_title(document, "4. Selected ResNet50 held-out results")
+overall = resnet_test["overall"]["aggregate"]
+add_table(
+    document,
+    ["Accuracy", "Balanced accuracy", "Macro F1", "Macro AUROC", "Test images"],
+    [(f"{overall['accuracy']:.4f}", f"{overall['balanced_accuracy']:.4f}", f"{overall['macro_f1']:.4f}", f"{overall['macro_auroc_ovr']:.4f}", "3,798")],
+    [1.2, 1.4, 1.0, 1.2, 1.0],
     8.5,
 )
-add_figure(
-    doc,
-    ASSETS / "model_comparison.png",
-    "Figure 2. Held-out macro-F1 comparison across controlled experiments.",
-)
-doc.add_paragraph(
-    "Weighted focal loss reduced test macro F1 by 0.017 versus the baseline. Balanced weighted "
-    "sampling with ordinary cross-entropy improved overall macro F1 by 0.030 and ISIC macro F1 by "
-    "0.049. This strategy was carried into the backbone comparison."
-)
-
-doc.add_heading("5. Selected Model Results", level=1)
-doc.add_paragraph(
-    "The selected ResNet50 weighted-sampler checkpoint is epoch 10. It achieved 0.841 accuracy, "
-    "0.842 balanced accuracy, 0.831 macro F1, and 0.983 macro AUROC on 5,496 test images. Only two "
-    "images crossed the domain boundary."
-)
-per_class = sampler["overall"]["per_class"]
-class_rows = []
-for name, values in per_class.items():
-    class_rows.append(
-        (
-            name,
-            values["support"],
-            f"{values['sensitivity']:.3f}",
-            f"{values['specificity']:.3f}",
-            f"{values['f1']:.3f}",
-            f"{values['auroc_ovr']:.3f}",
-        )
-    )
+per_class = resnet_test["overall"]["per_class"]
+rows = [
+    (name, values["support"], f"{values['precision']:.3f}", f"{values['sensitivity']:.3f}", f"{values['specificity']:.3f}", f"{values['f1']:.3f}", f"{values['auroc_ovr']:.3f}")
+    for name, values in per_class.items()
+]
 add_table(
-    doc,
-    ["Class", "n", "Sensitivity", "Specificity", "F1", "AUROC"],
-    class_rows,
-    [2.35, 0.45, 0.9, 0.9, 0.55, 0.65],
-    8,
+    document,
+    ["Class", "n", "Precision", "Sensitivity", "Specificity", "F1", "AUROC"],
+    rows,
+    [2.1, 0.42, 0.72, 0.8, 0.8, 0.5, 0.58],
+    7.7,
 )
-add_figure(
-    doc,
-    ASSETS / "confusion_matrix.png",
-    "Figure 3. Row-normalized confusion matrix for the selected test checkpoint.",
-    5.6,
+add_figure(document, ASSETS / "class_sensitivity.png", "Figure 4. Held-out sensitivity by class.", 6.3)
+document.add_paragraph(
+    "Macro metrics are lower than overall accuracy because the dataset is imbalanced. Melanoma sensitivity is 0.7139; this result does not support clinical deployment."
 )
+document.add_page_break()
 
-doc.add_heading("6. Error Analysis and Interpretability", level=1)
-doc.add_paragraph(
-    "The largest bidirectional confusion is Melanocytic nevi versus Melanoma: 170 nevi were predicted "
-    "as Melanoma and 128 Melanomas as nevi. Actinic keratoses, SCC, and benign keratosis-like lesions "
-    "also remain difficult. High specificity does not compensate for limited sensitivity in a "
-    "decision-support context."
+# Page 7
+add_page_title(document, "5. Error analysis and interpretability")
+add_figure(document, ASSETS / "confusion_matrix.png", "Figure 5. Row-normalized confusion matrix for the selected checkpoint.", 5.35)
+document.add_paragraph(
+    "The dominant bidirectional confusion is Melanocytic nevi versus Melanoma: 163 nevi were predicted as Melanoma and 120 Melanomas were predicted as nevi. Other frequent errors involve benign keratosis-like lesions and basal cell carcinoma."
 )
-grad_paths = [
-    ROOT / "artifacts" / "gradcam-gallery" / "11_correct.jpg",
-    ROOT / "artifacts" / "gradcam-gallery" / "12_incorrect.jpg",
-    ROOT / "artifacts" / "gradcam-gallery" / "17_correct.jpg",
-    ROOT / "artifacts" / "gradcam-gallery" / "18_incorrect.jpg",
-]
-labels = [
-    "Melanoma correct",
-    "Melanoma incorrectly predicted as BCC",
-    "Chickenpox correct",
-    "Chickenpox incorrectly predicted as Monkeypox",
-]
-table = doc.add_table(rows=2, cols=2)
-set_repeat_header(table.rows[0])
-for cell, path, label in zip(
-    [c for row in table.rows for c in row.cells], grad_paths, labels, strict=True
+document.add_paragraph(
+    "A deterministic smoke case was an Actinic keratosis labeled Squamous cell carcinoma with softmax 0.9829. This high-confidence error demonstrates that softmax output is not calibrated certainty."
+)
+document.add_heading("Grad-CAM status", level=2)
+document.add_paragraph(
+    "Predicted-class Grad-CAM is implemented, unit-tested, and available in Streamlit for both supported backbones. It indicates spatial emphasis but cannot prove clinically valid reasoning. A full final-checkpoint correct/incorrect gallery for every class was not regenerated, so this PRD item remains partial."
+)
+document.add_page_break()
+
+# Page 8
+add_page_title(document, "6. PRD verification, limitations, and conclusion")
+add_table(
+    document,
+    ["Area", "Status", "Evidence"],
+    [
+        ("Audit and split", "Complete", "Manifest, duplicate grouping, 17,733/3,800/3,798 split"),
+        ("Two backbones", "Complete", "ResNet50 and EfficientNet-B0 final checkpoints"),
+        ("Evaluation", "Complete", "Aggregate, per-class, AUROC, and confusion artifacts"),
+        ("Streamlit safety", "Complete", "Lesion-centered confirmation and unsupported-input warnings"),
+        ("Final documents", "Complete", "Markdown, DOCX, PDF, PPTX, README, preprocessing record"),
+        ("Per-class Grad-CAM gallery", "Partial", "Runtime implementation verified; full gallery not regenerated"),
+        ("Final notebook", "Partial", "Retained notebook describes historical composite experiments"),
+    ],
+    [1.55, 0.85, 3.6],
+    8.2,
+)
+document.add_heading("Clinical and ethical limitations", level=2)
+for text in (
+    "No healthy, no-lesion, unknown, or out-of-distribution class is available.",
+    "Unsupported inputs can receive confident lesion-class scores.",
+    "No prospective, external-hospital, calibration, subgroup, or regulatory validation exists.",
+    "Skin-tone, demographic, anatomical-site, and acquisition metadata are unavailable.",
+    "Cross-class duplicate candidates and possible label conflicts remain.",
 ):
-    p = cell.paragraphs[0]
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    picture = p.add_run().add_picture(str(path), width=Inches(2.55))
-    set_picture_alt_text(picture, f"Grad-CAM overlay: {label}")
-    cp = cell.add_paragraph()
-    cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    cp.paragraph_format.space_after = Pt(2)
-    set_run(cp.add_run(label), 8.5, italic=True, color=MUTED)
-apply_table_geometry(table, [4680, 4680], indent_dxa=120)
-doc.add_paragraph(
-    "Figure 4. Selected predicted-class Grad-CAM overlays. Warm regions indicate stronger activation.",
-    style="Caption",
-).alignment = WD_ALIGN_PARAGRAPH.CENTER
-doc.add_paragraph(
-    "Some incorrect predictions have softmax confidence near 1.0. Therefore, confidence is not "
-    "calibrated reliability. Grad-CAM indicates spatial emphasis but cannot prove that the model uses "
-    "clinically valid features or exclude acquisition/background shortcuts."
+    document.add_paragraph(text, style="List Bullet")
+document.add_heading("Conclusion", level=2)
+document.add_paragraph(
+    "The final project is a reproducible, leakage-aware eight-class ISIC research pipeline. ResNet50 with weighted sampling is selected at test macro F1 0.7178 and macro AUROC 0.9554. EfficientNet-B0 is smaller but less accurate. The results are credible for coursework and engineering evaluation, while healthy-skin behavior, sensitivity gaps, missing subgroup data, and absent external validation make clinical use inappropriate."
 )
 
-doc.add_heading("7. Ethical and Clinical Limitations", level=1)
-for text in [
-    "The model has not undergone prospective, external, demographic, or regulatory validation.",
-    "Skin-tone and demographic metadata are unavailable, preventing subgroup fairness assessment.",
-    "The label space mixes malignancy-risk lesions with contagious diseases; cross-category errors have categorically different consequences.",
-    "Clinical-photo provenance and redistribution rights require confirmation before publication.",
-    "Near-duplicate hashes are candidates, not manual duplicate adjudication, and label conflicts remain.",
-    "Very high clinical-domain scores may reflect collection or acquisition shortcuts rather than generalizable morphology.",
-]:
-    doc.add_paragraph(text, style="List Bullet")
+document.add_heading("Reproduction", level=2)
+for command in (
+    "skin-lesion audit --data-root data/raw/isic2019",
+    "skin-lesion train --training-config config/isic_resnet50.toml --output-dir artifacts/isic-resnet50",
+    "skin-lesion train --training-config config/isic_efficientnet_b0.toml --output-dir artifacts/isic-efficientnet-b0",
+    "python -m streamlit run streamlit_app.py",
+):
+    paragraph = document.add_paragraph()
+    paragraph.paragraph_format.left_indent = Inches(0.2)
+    set_run(paragraph.add_run(command), 8.3, font="Consolas", color=NAVY)
 
-doc.add_heading("8. Conclusion", level=1)
-doc.add_paragraph(
-    "The project satisfies its research objectives: an end-to-end reproducible pipeline, leakage-aware "
-    "splitting, imbalance experiments, two-backbone comparison, domain-separated evaluation, and "
-    "Grad-CAM analysis. ResNet50 with weighted sampling is the selected model. Its overall macro F1 "
-    "of 0.831 is strong for a coursework benchmark, but ISIC macro F1 of 0.714 and sensitivity gaps "
-    "make clinical use inappropriate. Future work should prioritize external validation, label and "
-    "duplicate adjudication, calibration, and domain-specific modeling."
-)
-
-doc.add_heading("References", level=1)
-references = [
-    "Ali, S. N., et al. (2023). A Web-based Mpox Skin Lesion Detection System Using State-of-the-art Deep Learning Models Considering Racial Diversity. arXiv:2306.14169.",
-    "He, K., Zhang, X., Ren, S., and Sun, J. (2016). Deep Residual Learning for Image Recognition. CVPR.",
-    "Lin, T.-Y., et al. (2017). Focal Loss for Dense Object Detection. ICCV.",
-    "Selvaraju, R. R., et al. (2017). Grad-CAM: Visual Explanations from Deep Networks via Gradient-based Localization. ICCV.",
-    "Tan, M., and Le, Q. V. (2019). EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks. ICML.",
-    "Tschandl, P., Rosendahl, C., and Kittler, H. (2018). The HAM10000 dataset. Scientific Data, 5, 180161.",
-]
-for reference in references:
-    p = doc.add_paragraph(reference)
-    p.paragraph_format.left_indent = Inches(0.25)
-    p.paragraph_format.first_line_indent = Inches(-0.25)
-    p.paragraph_format.space_after = Pt(6)
-
-doc.add_heading("Appendix A. Reproduction", level=1)
-commands = [
-    "skin-lesion audit --data-root data/raw/isic2019-composite",
-    "skin-lesion train --training-config config/phase2_weighted_sampler.toml --output-dir artifacts/phase2-weighted-sampler",
-    "skin-lesion train --training-config config/phase3_efficientnet_b0.toml --output-dir artifacts/phase3-efficientnet-b0",
-    "skin-lesion interpret --checkpoint artifacts/phase2-weighted-sampler/best_model.pt",
-]
-for command in commands:
-    p = doc.add_paragraph()
-    p.paragraph_format.left_indent = Inches(0.25)
-    p.paragraph_format.space_after = Pt(4)
-    set_run(p.add_run(command), 9, font="Consolas", color=NAVY)
-
-doc.core_properties.title = "Composite ISIC 2019 Skin Lesion Classification Report"
-doc.core_properties.subject = (
-    "PyTorch transfer-learning coursework and hospital analytics R&D study"
-)
-doc.core_properties.author = "Muhammad"
-doc.core_properties.keywords = "ISIC 2019, PyTorch, ResNet50, EfficientNet, Grad-CAM"
-doc.save(OUT)
+document.core_properties.title = "ISIC 2019 Skin Lesion Classification - Final Research Report"
+document.core_properties.subject = "Eight-class PyTorch transfer-learning coursework study"
+document.core_properties.author = "Muhammad"
+document.core_properties.keywords = "ISIC 2019, PyTorch, ResNet50, EfficientNet, Grad-CAM"
+document.save(OUT)
 print(OUT)

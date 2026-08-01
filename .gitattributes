@@ -1,2 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Preserve generated document and image artifacts byte-for-byte.
+*.docx binary
+*.pdf binary
+*.pptx binary
+*.png binary

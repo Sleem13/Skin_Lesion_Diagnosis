@@ -1,207 +1,184 @@
-# Product Requirements Document (PRD)
-## Multi-Class Skin Lesion & Viral Skin Disease Classification — Composite ISIC 2019 Dataset (PyTorch Transfer Learning)
+# Product Requirements Document
 
-| Field | Detail |
+## ISIC 2019 Skin Lesion Classification
+
+| Field | Final detail |
 |---|---|
-| **Document status** | Draft — Planning phase only (no implementation yet) |
-| **Author** | Muhammad |
-| **Date** | August 1, 2026 |
-| **Version** | 1.1 (updated — dataset scope confirmed from actual folder listing) |
-| **Dataset source** | [ISIC 2019 Skin Lesion Images for Classification — Kaggle (salviohexia)](https://www.kaggle.com/datasets/salviohexia/isic-2019-skin-lesion-images-for-classification) |
-| **Primary framework** | PyTorch (transfer learning) |
-| **Track(s)** | Coursework deliverable + Hospital Analytics R&D exploration |
+| Document status | Implementation verified; final reporting phase |
+| Author | Muhammad |
+| Date | August 1, 2026 |
+| Version | 2.0 - final ISIC-only scope |
+| Dataset | ISIC 2019 dermoscopic images, eight supported lesion classes |
+| Framework | PyTorch transfer learning |
+| Selected model | ResNet50 with weighted sampling and cross-entropy |
+| Intended use | Coursework and research demonstration only |
 
----
+> **Research and education only.** This project is not a diagnostic or triage device and must not
+> be used for patient-care decisions.
 
-## 1. Purpose
+## 1. Final scope decision
 
-Design and scope a deep learning image classification system that assigns dermoscopic skin lesion images to their diagnostic category using the ISIC 2019 dataset. The project serves two simultaneous goals:
+The initial planning document described a 14-class composite dataset containing eight ISIC
+dermoscopic classes and six unrelated clinical-photo classes. During implementation, the project
+was deliberately narrowed to the official eight-class ISIC lesion task. The clinical photographs
+were removed from the active data root and preserved locally under `data/raw/excluded-clinical`.
 
-1. **Coursework deliverable** — a rigorous, well-documented CNN/transfer-learning project suitable for academic submission and evaluation.
-2. **Hospital Analytics R&D exploration** — a technically credible proof-of-concept for how CNN-based triage/decision-support tooling could plug into a hospital analytics workflow (with explicit non-diagnostic framing — see Section 12).
+This revision supersedes the former composite requirements. Historical composite reports remain
+in `reports/` for traceability but are not evidence for the final model.
 
-This document defines *what* will be built and *why*. No code, notebooks, or environment setup are produced at this stage.
+The supported classes are:
 
----
+1. Actinic keratoses
+2. Basal cell carcinoma
+3. Benign keratosis-like lesions
+4. Dermatofibroma
+5. Melanocytic nevi
+6. Melanoma
+7. Squamous cell carcinoma
+8. Vascular lesions
 
-## 2. Background
+Healthy skin, images without a centered lesion, ordinary clinical photographs, and unknown
+conditions are outside the label space. The model always compares an input with the eight
+supported lesion classes; its softmax output cannot establish that a lesion exists.
 
-The ISIC (International Skin Imaging Collaboration) 2019 Challenge dataset is a widely used benchmark for dermoscopic image classification, originally released with 25,331 training images across **8 official diagnostic classes**: Melanoma (MEL), Melanocytic Nevus (NV), Basal Cell Carcinoma (BCC), Actinic Keratosis (AK), Benign Keratosis (BKL), Dermatofibroma (DF), Vascular Lesion (VASC), and Squamous Cell Carcinoma (SCC).
+## 2. Product objective
 
-✅ **Scope confirmed from the actual delivered folder structure:** this Kaggle repackaging is a **composite dataset of 14 classes**, not the original 8. It merges the 8 official ISIC dermoscopic lesion classes above with **6 additional classes of viral/infectious skin disease clinical photos**: Chickenpox, Cowpox, Healthy, HFMD (Hand-Foot-and-Mouth Disease), Measles, and Monkeypox.
+Build a reproducible PyTorch pipeline that audits ISIC images, prevents duplicate leakage,
+trains and compares transfer-learning backbones, evaluates class-imbalanced performance, provides
+Grad-CAM research output, and exposes a guarded local Streamlit interface.
 
-This is a materially different — and materially more interesting — problem than pure ISIC classification, and it changes the project's framing in two important ways:
+The project serves two goals:
 
-1. **Two distinct image domains are mixed in one label space.** The 8 ISIC classes are close-up, magnified **dermoscopic** images (specialist equipment, standardized framing). The 6 added classes are almost certainly ordinary **clinical/smartphone-style photographs** of skin rashes (different lighting, framing, resolution, and background variability). This domain heterogeneity is now a first-class design concern (see Section 6 and 7.1), not an edge case.
-2. **The clinical question broadens.** It's no longer only "what type of dermoscopic lesion is this" (oncologic triage) — it now also includes "which infectious/viral rash is this" (public-health-relevant differential, notably monkeypox vs. chickenpox vs. measles, which are commonly confused visually). Both problems are legitimate, but they carry different clinical stakes and downstream actions, which the reporting must not blur together (see Section 12).
+- produce a rigorous coursework artifact with reproducible code and final documentation;
+- demonstrate a research workflow for dermoscopic classification without making clinical claims.
 
----
+## 3. Final dataset requirements
 
-## 3. Problem Statement
-
-Manual visual assessment of skin conditions is time-intensive and subject to inter-observer variability across two related but distinct problems present in this dataset: (1) dermoscopic lesion triage, where categories such as melanoma vs. benign nevus can appear visually similar even to trained clinicians, and (2) infectious rash differentiation, where visually similar viral exanthems (e.g., monkeypox, chickenpox, measles) require different public-health responses despite overlapping presentation. A well-validated multi-class CNN classifier can serve as a **decision-support reference point** — never a standalone diagnostic tool — and as a technically rigorous demonstration of applied deep learning on a clinically grounded, imbalanced, multi-domain medical imaging dataset.
-
----
-
-## 4. Goals & Objectives
-
-| # | Goal | Success Indicator |
-|---|---|---|
-| G1 | Build a reproducible PyTorch transfer-learning pipeline for full multi-class classification of all lesion categories present in the dataset | Pipeline runs end-to-end on a fresh environment from raw images to evaluation report |
-| G2 | Achieve strong, clinically meaningful performance despite class imbalance | Macro-averaged F1 and per-class sensitivity reported, not just overall accuracy |
-| G3 | Produce coursework-ready documentation and a hospital-analytics-style reporting layer | Notebook + written report + presentation-ready summary (Markdown/PDF/PPTX) |
-| G4 | Make model behavior interpretable | Grad-CAM (or equivalent) visualizations for a representative sample per class |
-| G5 | Establish a defensible ethical/clinical framing | Explicit non-diagnostic disclaimer and bias/limitations section in all deliverables |
-
-### Non-Goals (Out of Scope)
-- Regulatory-grade clinical validation or FDA/CE-style claims
-- Real-time or production deployment (API, mobile app, hospital EMR integration)
-- Prospective clinical trial or patient-facing tooling
-- Multi-modal fusion with patient metadata (age, sex, anatomical site) — flagged as a **possible Phase 2 extension**, not in this PRD's core scope
-
----
-
-## 5. Users & Stakeholders
-
-| Stakeholder | Interest |
+| Requirement | Verified outcome |
 |---|---|
-| Muhammad (author) | Coursework grade, portfolio artifact, applied hospital-AI R&D skill-building |
-| Course instructor | Technical rigor, correct methodology, clear evaluation, academic presentation quality |
-| Hospital analytics function (internal R&D framing) | Feasibility signal for future CNN-assisted triage tooling; reporting format compatibility with existing dashboard/PPTX workflow |
-| End clinicians (indirect, illustrative only) | Would eventually need interpretability and reliability guarantees this PRD's scope does *not* certify |
+| Active root | `data/raw/isic2019` |
+| Valid images | 25,331 |
+| Classes | 8 ISIC dermoscopic lesion classes |
+| Corrupt or unclassified images | 0 |
+| Excluded clinical images | 11,325, preserved locally and excluded from Git |
+| Split | Duplicate-aware 70/15/15 target with seed 42 |
+| Actual split sizes | 17,733 train; 3,800 validation; 3,798 test |
+| Exact duplicate groups | 50 |
+| Near-duplicate candidate groups | 1,303 at dHash Hamming radius 4 |
+| Cross-class risks | 2 exact groups and 633 near-duplicate candidate groups |
 
----
+Duplicate groups are indivisible during split assignment. The generated manifest is the source of
+truth for data loading; vendor folder splits are not used by training.
 
-## 6. Dataset Requirements
+## 4. Functional requirements and verification
 
-| Item | Requirement |
+| ID | Requirement | Status | Verification |
+|---|---|---|---|
+| FR1 | Audit the raw dataset and create a definitive manifest | Complete | Manifest and audit summary cover 25,331 valid images |
+| FR2 | Create approximately stratified train/validation/test splits | Complete | Seeded 17,733/3,800/3,798 assignment |
+| FR3 | Detect duplicates before splitting and prevent leakage | Complete | SHA-256 plus perceptual dHash grouping precedes assignment |
+| FR4 | Address class imbalance | Complete | Inverse-frequency `WeightedRandomSampler` is used for training |
+| FR5 | Define preprocessing for the active image domain | Complete | ISIC-specific training augmentation and deterministic evaluation transforms documented |
+| FR6 | Apply rotation, flip, crop, and restrained color augmentation | Complete | Implemented only for the training split |
+| FR7 | Compare ResNet50 and EfficientNet | Complete | ResNet50 and EfficientNet-B0 trained under the same schedule |
+| FR8 | Select an architecture using validation evidence | Complete | ResNet50 selected by validation macro F1, not test performance |
+| FR9 | Use staged transfer learning | Complete | Two head-only epochs followed by eight final-stage fine-tuning epochs |
+| FR10 | Justify loss and imbalance handling | Complete | Ordinary cross-entropy paired with weighted sampling; no double weighting |
+| FR11 | Use CUDA mixed precision | Complete | Both final runs completed on NVIDIA RTX 2000 Ada Generation |
+| FR12 | Report accuracy, balanced accuracy, macro F1, AUROC, sensitivity, specificity, and confusion matrix | Complete | Validation and held-out test artifacts generated for both backbones |
+| FR13 | Analyze major confusion patterns | Complete | Nevus/melanoma is the dominant bidirectional confusion |
+| FR14 | Provide Grad-CAM interpretability | Partial | Grad-CAM is implemented, unit-tested, and available in Streamlit; a full final-checkpoint gallery for every class is not included |
+| FR15 | Provide an annotated notebook | Partial | Existing notebook documents the historical composite experiments and must not be treated as the final eight-class result |
+| FR16 | Provide a written Word/PDF report | Complete | Final ISIC-only DOCX and PDF regenerated from verified artifacts |
+| FR17 | Provide a condensed presentation | Complete | Final ISIC-only PPTX regenerated with the selected results and limitations |
+| FR18 | Document setup, reproduction, and limitations | Complete | README and preprocessing record updated |
+
+## 5. Training specification
+
+| Setting | Final value |
 |---|---|
-| Source | Kaggle: `salviohexia/isic-2019-skin-lesion-images-for-classification` |
-| Class count | **14 confirmed classes** (from delivered folder listing): Actinic keratoses, Basal cell carcinoma, Benign keratosis-like lesions, Dermatofibroma, Melanocytic nevi, Melanoma, Squamous cell carcinoma, Vascular lesions (8 ISIC dermoscopic classes) + Chickenpox, Cowpox, Healthy, HFMD, Measles, Monkeypox (6 clinical-photo viral disease classes) |
-| Volume | Per-class image counts not yet audited — required in Phase 0 before any imbalance strategy is finalized |
-| Domain heterogeneity | Two distinct image capture domains in one label space: standardized dermoscopic close-ups (8 ISIC classes) vs. variable clinical/smartphone-style photographs (6 viral-disease classes) — treated as a primary risk, not a footnote |
-| Known data-quality risks | Likely severe class imbalance both within the ISIC subset (NV typically dominates) and between the two domains (viral-disease folders are typically far smaller than the ISIC archive); duplicate/near-duplicate images within the ISIC subset (documented in prior literature); the 6 non-ISIC classes commonly draw from web-sourced image collections with less rigorous ground-truth verification than ISIC's clinically confirmed diagnoses — provenance to be checked in Phase 0, not assumed |
-| Licensing | CC-BY-NC applies to the ISIC-derived portion; licensing for the 6 added viral-disease classes is **unconfirmed** and must be checked before any external publication of the report |
+| Input size | 224 x 224 RGB |
+| Normalization | ImageNet mean and standard deviation |
+| Batch size | 32 |
+| Seed | 42 |
+| Workers | 4 |
+| Sampling | Weighted sampling with replacement |
+| Loss | Cross-entropy, label smoothing 0 |
+| Head stage | 2 epochs at learning rate 0.001 |
+| Fine-tuning stage | 8 epochs at learning rate 0.0001 |
+| Optimizer | AdamW, weight decay 0.0001 |
+| Scheduler | Cosine annealing within each stage |
+| Mixed precision | Enabled on CUDA |
+| Selection rule | Highest validation macro F1 |
 
----
+## 6. Final model decision
 
-## 7. Functional Requirements
+| Backbone | Selected epoch | Validation macro F1 | Test accuracy | Test balanced accuracy | Test macro F1 | Test macro AUROC |
+|---|---:|---:|---:|---:|---:|---:|
+| **ResNet50** | 9 | **0.7066** | **0.7823** | **0.7146** | **0.7178** | **0.9554** |
+| EfficientNet-B0 | 10 | 0.5806 | 0.7027 | 0.6606 | 0.6013 | 0.9276 |
 
-### 7.1 Data Pipeline
-- FR1: Ingest and validate the 14-class raw folder structure; produce a definitive per-class image-count manifest
-- FR2: Stratified train/validation/test split preserving class proportions across all 14 classes
-- FR3: Duplicate/near-duplicate detection prior to splitting, focused on the ISIC dermoscopic subset (to prevent leakage across splits)
-- FR4: Class-imbalance-aware sampling strategy (weighted sampler and/or class-weighted loss), sized to handle imbalance both within the ISIC subset and between the two domains
-- FR5: Domain-aware preprocessing decision — determine whether the ISIC (dermoscopic) and viral-disease (clinical-photo) subsets need separate normalization/augmentation pipelines, or whether a single unified pipeline is adequate; document the choice and rationale
-- FR6: Augmentation pipeline (rotation, flip, color jitter, and domain-appropriate transforms) sized to the smallest classes
+ResNet50 remains the selected inference model because it leads validation macro F1 by 0.1260.
+EfficientNet-B0 is approximately 82.7% smaller on disk, but model selection prioritizes balanced
+classification quality rather than checkpoint size.
 
-### 7.2 Modeling
-- FR7: Transfer-learning backbones evaluated: ResNet50 (baseline) and at least one EfficientNet variant (e.g., EfficientNet-B0/B3) as comparison
-- FR8: Model architecture decision — single unified 14-class classifier vs. two-stage/hierarchical model (domain classifier → domain-specific lesion/disease classifier); decision justified empirically in Phase 0/1, not assumed upfront
-- FR9: Fine-tuning strategy defined (frozen backbone → staged unfreezing) rather than full retraining from scratch
-- FR10: Loss function selection justified against class imbalance (e.g., class-weighted cross-entropy or focal loss)
-- FR11: Mixed-precision training and GPU (CUDA) execution, consistent with prior environment setup conventions
+## 7. Interface requirements
 
-### 7.3 Evaluation
-- FR12: Metrics beyond raw accuracy: macro F1, per-class sensitivity/specificity, balanced accuracy, multi-class AUROC (one-vs-rest), confusion matrix — reported both overall and split by domain (ISIC vs. viral-disease subset)
-- FR13: Error analysis on most-confused class pairs, both within-domain (e.g., melanoma vs. benign nevus) and cross-domain (e.g., any viral-rash images misclassified as dermoscopic lesions or vice versa)
-- FR14: Interpretability layer — Grad-CAM or comparable saliency method on representative correct/incorrect predictions per class
+The local Streamlit application must:
 
-### 7.4 Reporting Deliverables
-- FR15: Annotated Jupyter notebook (EDA → modeling → evaluation)
-- FR16: Written report suitable for academic submission (Word/PDF)
-- FR17: Condensed presentation-ready summary (PPTX or Markdown-to-slide format), consistent with existing hospital analytics reporting conventions
-- FR18: README documenting environment, reproduction steps, and known limitations
+- load only the selected eight-class ResNet50 checkpoint;
+- never start training automatically;
+- require explicit confirmation before launching a training process;
+- state that only lesion-centered dermoscopic images are supported;
+- state that healthy skin, no-lesion inputs, and clinical photographs are unsupported;
+- describe the output as the most similar supported class, not a diagnosis;
+- warn that softmax scores are not calibrated certainty;
+- show Grad-CAM only as a research visualization, not proof of clinical reasoning.
 
----
+## 8. Non-functional requirements
 
-## 8. Non-Functional Requirements
-
-| Category | Requirement |
+| Category | Final requirement |
 |---|---|
-| Reproducibility | Fixed seeds, versioned environment file, documented hardware assumptions |
-| Hardware | GPU (CUDA) required for practical training times; CPU fallback documented but not optimized |
-| Code quality | Modular, commented, no hard-coded paths; production-quality style consistent with prior EDA notebook work |
-| Documentation | Every design decision (backbone choice, loss function, imbalance strategy) justified in-notebook and in the report |
-| Ethics/compliance | CC-BY-NC attribution honored; explicit "not a diagnostic device" disclaimer in every external-facing deliverable |
+| Reproducibility | Fixed seeds, versioned TOML configurations, manifest-driven loading, logged history |
+| Hardware | CUDA required for practical full training; bounded CPU smoke mode only |
+| Code quality | Ruff formatting/lint, mypy, and automated tests must pass |
+| Data governance | Raw data, manifests, logs, and checkpoints remain excluded from Git |
+| Ethics | Every external-facing artifact carries a research-only disclaimer |
+| Reporting | Metrics must identify split, sample count, selection method, and limitations |
 
----
+## 9. Acceptance criteria
 
-## 9. Technical Approach Summary
+- [x] End-to-end audit, training, evaluation, inference, and reporting pipeline implemented.
+- [x] Macro F1 and per-class sensitivity reported for all eight supported classes.
+- [x] Two transfer-learning backbones compared under a shared protocol.
+- [x] Final checkpoint selected using validation macro F1.
+- [x] Duplicate-aware held-out test split used once for final reporting.
+- [x] Streamlit interface includes explicit unsupported-input guardrails.
+- [x] Word, PDF, Markdown, PPTX, README, and preprocessing documentation updated.
+- [ ] Full final-checkpoint correct/incorrect Grad-CAM gallery for every class.
+- [ ] Final eight-class notebook refresh; the retained notebook is historical.
 
-- **Framework:** PyTorch (`torchvision` for backbones/transforms; `albumentations` optional for advanced augmentation)
-- **Backbones:** ResNet50 as baseline; EfficientNet-B0/B3 as comparison arm
-- **Architecture shape:** unified 14-class head vs. hierarchical (domain → subtype) — both prototyped at small scale in Phase 1 before committing
-- **Imbalance handling:** `WeightedRandomSampler` and/or class-weighted / focal loss — final choice justified empirically, not assumed, and evaluated separately for within-ISIC imbalance and cross-domain imbalance
-- **Validation strategy:** Stratified hold-out, with k-fold cross-validation as a stretch goal if time allows
-- **Interpretability:** Grad-CAM overlays included in the final report, not just the notebook
-- **Experiment tracking:** Lightweight (structured run logs/CSV); external tools (e.g., MLflow/W&B) noted as optional, not required
+## 10. Clinical and ethical limitations
 
----
+- The model has no healthy, no-lesion, unknown, or out-of-distribution class.
+- A high softmax score can occur for unsupported or incorrectly classified images.
+- Test melanoma sensitivity is 0.7139 and does not support clinical use.
+- Skin-tone, demographic, anatomical-site, and acquisition metadata are unavailable.
+- No prospective, external-hospital, calibration, subgroup, or regulatory validation was performed.
+- Small class supports make several per-class estimates uncertain.
+- Cross-class duplicate candidates and possible label conflicts remain error-analysis risks.
+- ISIC-derived data is non-commercial research data; source licensing and attribution apply.
 
-## 10. Milestones & Phased Plan
+## 11. Final deliverables
 
-| Phase | Scope | Key Output |
-|---|---|---|
-| Phase 0 | Data audit — confirm true class count/structure, check for duplicates and imbalance severity | Finalized class manifest + EDA notebook |
-| Phase 1 | Baseline model (ResNet50, minimal augmentation) | Baseline metrics report |
-| Phase 2 | Imbalance handling + augmentation tuning | Improved macro F1 vs. baseline |
-| Phase 3 | EfficientNet comparison arm + backbone selection | Comparative benchmark table |
-| Phase 4 | Interpretability (Grad-CAM) + error analysis | Annotated failure-case gallery |
-| Phase 5 | Final reporting (Word/PDF report, PPTX summary, README) | Submission-ready deliverable set |
+- `README.md`
+- `docs/preprocessing.md`
+- `reports/isic_only_data_audit.md`
+- `reports/isic_resnet50_results.md`
+- `reports/isic_backbone_comparison.md`
+- `reports/final/ISIC2019_Skin_Lesion_Classification_Report.md`
+- `reports/final/ISIC2019_Skin_Lesion_Classification_Report.docx`
+- `output/pdf/ISIC2019_Skin_Lesion_Classification_Report.pdf`
+- `reports/final/ISIC2019_Skin_Lesion_Classification_Summary.pptx`
 
-*(Durations intentionally omitted — to be timeboxed once Phase 0 confirms real class/data scope.)*
-
----
-
-## 11. Success Metrics / Acceptance Criteria
-
-- Full pipeline runs end-to-end without manual intervention
-- Macro F1 and per-class sensitivity reported for **every** confirmed class, not just aggregate accuracy
-- At least two backbone architectures formally compared with a documented selection rationale
-- Interpretability visualizations included for both correct and misclassified samples
-- All deliverables carry an explicit non-diagnostic-use disclaimer
-
----
-
-## 12. Ethical & Clinical Considerations
-
-- This system is a **research/educational artifact**, not a diagnostic or triage device, and must be labeled as such in every deliverable.
-- ISIC-derived datasets are known in the literature to have **skin-tone and demographic representation imbalances**; this limitation must be stated explicitly in the final report rather than implied.
-- **The 14-class label space mixes two clinically different kinds of condition** — oncologic/dermatologic lesions (malignancy risk) and infectious viral diseases (public-health/contagion risk). The reporting must never present these as a single undifferentiated "skin disease classifier"; a misclassification between a malignancy category and an infectious-disease category is a categorically different kind of error than a misclassification within either group, and this must be called out explicitly in the error analysis (FR13).
-- Public datasets of monkeypox/chickenpox/measles-type images have, in the broader literature, sometimes relied on web-scraped or loosely curated sources with weaker ground-truth verification than clinically confirmed ISIC diagnoses. This project should verify and state the actual provenance of the 6 non-ISIC classes in this specific dataset during Phase 0 rather than assume either way, and disclose whatever is found.
-- No patient-identifying information is expected in this public dataset, but licensing (CC-BY-NC for the ISIC portion; unconfirmed for the added classes) and attribution requirements must be honored in any published output.
-
----
-
-## 13. Open Questions / Confirmation Needed Before Build
-
-1. **Unified vs. hierarchical model architecture** — should this be one 14-way classifier, or a two-stage model (domain → subtype)? Recommend deciding empirically in Phase 1 rather than upfront.
-2. **Per-class image counts** — how severe is the imbalance, both within the ISIC subset and between the ISIC and viral-disease subsets? Required before finalizing the sampling/loss strategy.
-3. **Provenance and licensing of the 6 added classes** (Chickenpox, Cowpox, Healthy, HFMD, Measles, Monkeypox) — source and license unconfirmed; needed before any external publication of results.
-4. Solo effort or team-based (prior coursework projects have involved a 5-person team) — affects scope and division of labor.
-5. Target compute environment — local GPU vs. cloud (Colab/Kaggle kernels) — affects batch size and training time assumptions.
-6. Whether the hospital-analytics R&D angle requires a Power BI-facing output in addition to the PPTX/Word deliverables, consistent with prior reporting work.
-
----
-
-## 14. Appendix — Confirmed 14-Class Dataset Structure
-
-| Folder / Class | Domain | Nature |
-|---|---|---|
-| Actinic keratoses | ISIC dermoscopic | Pre-malignant lesion |
-| Basal cell carcinoma | ISIC dermoscopic | Malignant lesion |
-| Benign keratosis-like lesions | ISIC dermoscopic | Benign lesion |
-| Dermatofibroma | ISIC dermoscopic | Benign lesion |
-| Melanocytic nevi | ISIC dermoscopic | Benign lesion (mole) |
-| Melanoma | ISIC dermoscopic | Malignant lesion |
-| Squamous cell carcinoma | ISIC dermoscopic | Malignant lesion |
-| Vascular lesions | ISIC dermoscopic | Benign vascular lesion |
-| Chickenpox | Clinical photo | Viral infectious disease |
-| Cowpox | Clinical photo | Viral infectious disease |
-| HFMD | Clinical photo | Viral infectious disease (Hand-Foot-and-Mouth) |
-| Measles | Clinical photo | Viral infectious disease |
-| Monkeypox | Clinical photo | Viral infectious disease |
-| Healthy | Clinical photo | No condition (negative/control class) |
-
-*Confirmed directly from the delivered folder listing. Per-class image counts, exact image domain per folder, and licensing/provenance of the 6 non-ISIC classes remain to be audited in Phase 0.*
+Generated data and model artifacts remain local under `data/processed/` and `artifacts/`.

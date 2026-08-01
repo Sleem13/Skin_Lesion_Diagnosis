@@ -58,15 +58,16 @@ The formal backbone selection is in
 The interpretability and high-confidence failure analysis is in
 [`reports/phase4_gradcam_error_analysis.md`](reports/phase4_gradcam_error_analysis.md).
 
-## Historical composite deliverables
+## Final ISIC-only deliverables
 
-- [`notebooks/01_eda_modeling_evaluation.ipynb`](notebooks/01_eda_modeling_evaluation.ipynb) — executable EDA, experiment comparison, and error-analysis notebook.
-- [`reports/final/ISIC2019_Skin_Lesion_Classification_Report.docx`](reports/final/ISIC2019_Skin_Lesion_Classification_Report.docx) — accessible academic report.
-- [`output/pdf/ISIC2019_Skin_Lesion_Classification_Report.pdf`](output/pdf/ISIC2019_Skin_Lesion_Classification_Report.pdf) — visually verified seven-page PDF report.
-- [`reports/final/ISIC2019_Skin_Lesion_Classification_Summary.pptx`](reports/final/ISIC2019_Skin_Lesion_Classification_Summary.pptx) — 11-slide presentation with editable charts and sourced speaker notes.
+- [`PRD_ISIC2019_Skin_Lesion_Classification.md`](PRD_ISIC2019_Skin_Lesion_Classification.md) — version 2.0 product requirements and final compliance matrix.
+- [`reports/final/ISIC2019_Skin_Lesion_Classification_Report.md`](reports/final/ISIC2019_Skin_Lesion_Classification_Report.md) — source-controlled final technical report.
+- [`reports/final/ISIC2019_Skin_Lesion_Classification_Report.docx`](reports/final/ISIC2019_Skin_Lesion_Classification_Report.docx) — accessible eight-class academic report.
+- [`output/pdf/ISIC2019_Skin_Lesion_Classification_Report.pdf`](output/pdf/ISIC2019_Skin_Lesion_Classification_Report.pdf) — visually verified eight-page final report.
+- [`reports/final/ISIC2019_Skin_Lesion_Classification_Summary.pptx`](reports/final/ISIC2019_Skin_Lesion_Classification_Summary.pptx) — visually verified 11-slide summary with editable native charts and sourced speaker notes.
 
-These materials include the excluded clinical classes and are retained for traceability only.
-Regenerate every report after the new ISIC-only training run before using it as a current result.
+These final documents use the eight-class ISIC-only evidence. The retained notebook describes an
+earlier composite phase and is explicitly marked as historical rather than final-model evidence.
 
 ## Project layout
 
