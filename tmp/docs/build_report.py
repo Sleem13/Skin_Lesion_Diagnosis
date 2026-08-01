@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+# ruff: noqa: E402, E501
 import json
 import sys
 from pathlib import Path
@@ -7,7 +8,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 from docx import Document
-from docx.enum.section import WD_SECTION
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -16,7 +16,9 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 
 ROOT = Path(__file__).resolve().parents[2]
-SKILL = Path(r"C:\Users\Admin\.codex\plugins\cache\openai-primary-runtime\documents\26.731.11130\skills\documents")
+SKILL = Path(
+    r"C:\Users\Admin\.codex\plugins\cache\openai-primary-runtime\documents\26.731.11130\skills\documents"
+)
 sys.path.insert(0, str(SKILL / "scripts"))
 from table_geometry import apply_table_geometry, column_widths_from_weights
 
@@ -54,7 +56,9 @@ def create_charts():
     colors = ["#2D6A8A"] * 8 + ["#EF8354"] * 6
     fig, ax = plt.subplots(figsize=(7.4, 4.6))
     order = np.argsort(values)
-    ax.barh([labels[i] for i in order], [values[i] for i in order], color=[colors[i] for i in order])
+    ax.barh(
+        [labels[i] for i in order], [values[i] for i in order], color=[colors[i] for i in order]
+    )
     ax.set_xlabel("Images")
     ax.set_title("Audited class distribution (n = 36,656)", loc="left", fontweight="bold")
     ax.grid(axis="x", alpha=0.2)
@@ -68,7 +72,9 @@ def create_charts():
     x = np.arange(len(run_names))
     width = 0.23
     fig, ax = plt.subplots(figsize=(7.4, 3.7))
-    for offset, scope, color in zip((-width, 0, width), scopes, ("#17324D", "#2D6A8A", "#EF8354")):
+    for offset, scope, color in zip(
+        (-width, 0, width), scopes, ("#17324D", "#2D6A8A", "#EF8354"), strict=True
+    ):
         vals = [data[scope]["aggregate"]["macro_f1"] for data in datasets]
         ax.bar(x + offset, vals, width, label=scope.title(), color=color)
     ax.set_xticks(x, run_names)
@@ -82,7 +88,22 @@ def create_charts():
     plt.close(fig)
 
     matrix = np.array(sampler["overall"]["confusion_matrix"])
-    short = ["AK", "BCC", "BKL", "DF", "NV", "MEL", "SCC", "VASC", "CHP", "CWP", "HLT", "HFMD", "MSL", "MKP"]
+    short = [
+        "AK",
+        "BCC",
+        "BKL",
+        "DF",
+        "NV",
+        "MEL",
+        "SCC",
+        "VASC",
+        "CHP",
+        "CWP",
+        "HLT",
+        "HFMD",
+        "MSL",
+        "MKP",
+    ]
     row_sums = matrix.sum(axis=1, keepdims=True)
     normalized = np.divide(matrix, row_sums, where=row_sums != 0)
     fig, ax = plt.subplots(figsize=(6.7, 5.8))
@@ -91,7 +112,9 @@ def create_charts():
     ax.set_yticks(range(14), short)
     ax.set_xlabel("Predicted class")
     ax.set_ylabel("True class")
-    ax.set_title("Selected-model test confusion matrix (row normalized)", loc="left", fontweight="bold")
+    ax.set_title(
+        "Selected-model test confusion matrix (row normalized)", loc="left", fontweight="bold"
+    )
     fig.colorbar(image, ax=ax, fraction=0.046, pad=0.04)
     fig.tight_layout()
     fig.savefig(ASSETS / "confusion_matrix.png", dpi=180, bbox_inches="tight")
@@ -115,6 +138,13 @@ def set_repeat_header(row):
     element = OxmlElement("w:tblHeader")
     element.set(qn("w:val"), "true")
     tr_pr.append(element)
+
+
+def set_picture_alt_text(inline_shape, text):
+    """Set accessible title and description on an inline picture."""
+    doc_pr = inline_shape._inline.docPr
+    doc_pr.set("title", text)
+    doc_pr.set("descr", text)
 
 
 def set_run(run, size=None, bold=None, color=None, italic=None, font="Calibri"):
@@ -235,7 +265,8 @@ def add_figure(doc, path, caption, width=6.2):
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.keep_with_next = True
-    p.add_run().add_picture(str(path), width=Inches(width))
+    picture = p.add_run().add_picture(str(path), width=Inches(width))
+    set_picture_alt_text(picture, caption)
     cp = doc.add_paragraph(caption, style="Caption")
     cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
@@ -259,11 +290,18 @@ set_run(p.add_run("DEEP LEARNING RESEARCH REPORT"), 11, bold=True, color=BLUE)
 p = doc.add_paragraph()
 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
 p.paragraph_format.space_after = Pt(8)
-set_run(p.add_run("Multi-Class Skin Lesion and Viral Skin Disease Classification"), 27, bold=True, color=NAVY)
+set_run(
+    p.add_run("Multi-Class Skin Lesion and Viral Skin Disease Classification"),
+    27,
+    bold=True,
+    color=NAVY,
+)
 p = doc.add_paragraph()
 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
 p.paragraph_format.space_after = Pt(30)
-set_run(p.add_run("Composite ISIC 2019 Dataset | Transfer Learning with PyTorch"), 15, color=DARK_BLUE)
+set_run(
+    p.add_run("Composite ISIC 2019 Dataset | Transfer Learning with PyTorch"), 15, color=DARK_BLUE
+)
 p = doc.add_paragraph()
 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
 set_run(p.add_run("Muhammad"), 12, bold=True, color=NAVY)
@@ -274,7 +312,9 @@ for _ in range(4):
     doc.add_paragraph()
 p = doc.add_paragraph(style="Callout")
 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-set_run(p.add_run("Research and education only - not a diagnostic device"), 11, bold=True, color=RED)
+set_run(
+    p.add_run("Research and education only - not a diagnostic device"), 11, bold=True, color=RED
+)
 doc.add_page_break()
 
 doc.add_heading("Abstract", level=1)
@@ -313,7 +353,11 @@ doc.add_paragraph(
     "Melanocytic nevi is the largest class (12,875), while Dermatofibroma is the smallest (239), "
     "a 53.9-to-1 imbalance. All 36,656 JPEG images were readable."
 )
-add_figure(doc, ASSETS / "class_distribution.png", "Figure 1. Audited image counts by class and capture domain.")
+add_figure(
+    doc,
+    ASSETS / "class_distribution.png",
+    "Figure 1. Audited image counts by class and capture domain.",
+)
 
 doc.add_heading("2.2 Leakage and provenance", level=2)
 doc.add_paragraph(
@@ -344,7 +388,14 @@ doc.add_paragraph(
     "statistics remained fixed. AdamW, cosine learning-rate scheduling, deterministic seed 42, and "
     "CUDA mixed precision were used. The best validation macro-F1 checkpoint was retained."
 )
-doc.add_heading("3.3 Evaluation", level=2)
+doc.add_heading("3.3 Architecture decision", level=2)
+doc.add_paragraph(
+    "A two-stage routing proxy aggregated the selected model's class posteriors into ISIC versus "
+    "clinical domains before choosing a class within the selected domain. It achieved the same test "
+    "macro F1 as direct unified inference (0.830563) and changed no final decisions. The unified "
+    "14-class head was retained because it is simpler and avoids routing-error propagation."
+)
+doc.add_heading("3.4 Evaluation", level=2)
 doc.add_paragraph(
     "Evaluation includes accuracy, balanced accuracy, macro F1, one-vs-rest macro AUROC, per-class "
     "sensitivity and specificity, and confusion matrices. Metrics are reported overall and separately "
@@ -358,8 +409,18 @@ rows = [
     ("ResNet50", "Cross-entropy", "Weighted", "0.831", "0.714", "0.986"),
     ("EfficientNet-B0", "Cross-entropy", "Weighted", "0.729", "0.570", "0.945"),
 ]
-add_table(doc, ["Backbone", "Loss", "Sampling", "Overall F1", "ISIC F1", "Clinical F1"], rows, [1.5, 1.45, 1.05, 0.83, 0.83, 0.84], 8.5)
-add_figure(doc, ASSETS / "model_comparison.png", "Figure 2. Held-out macro-F1 comparison across controlled experiments.")
+add_table(
+    doc,
+    ["Backbone", "Loss", "Sampling", "Overall F1", "ISIC F1", "Clinical F1"],
+    rows,
+    [1.5, 1.45, 1.05, 0.83, 0.83, 0.84],
+    8.5,
+)
+add_figure(
+    doc,
+    ASSETS / "model_comparison.png",
+    "Figure 2. Held-out macro-F1 comparison across controlled experiments.",
+)
 doc.add_paragraph(
     "Weighted focal loss reduced test macro F1 by 0.017 versus the baseline. Balanced weighted "
     "sampling with ordinary cross-entropy improved overall macro F1 by 0.030 and ISIC macro F1 by "
@@ -375,9 +436,29 @@ doc.add_paragraph(
 per_class = sampler["overall"]["per_class"]
 class_rows = []
 for name, values in per_class.items():
-    class_rows.append((name, values["support"], f'{values["sensitivity"]:.3f}', f'{values["specificity"]:.3f}', f'{values["f1"]:.3f}', f'{values["auroc_ovr"]:.3f}'))
-add_table(doc, ["Class", "n", "Sensitivity", "Specificity", "F1", "AUROC"], class_rows, [2.35, 0.45, 0.9, 0.9, 0.55, 0.65], 8)
-add_figure(doc, ASSETS / "confusion_matrix.png", "Figure 3. Row-normalized confusion matrix for the selected test checkpoint.", 5.6)
+    class_rows.append(
+        (
+            name,
+            values["support"],
+            f"{values['sensitivity']:.3f}",
+            f"{values['specificity']:.3f}",
+            f"{values['f1']:.3f}",
+            f"{values['auroc_ovr']:.3f}",
+        )
+    )
+add_table(
+    doc,
+    ["Class", "n", "Sensitivity", "Specificity", "F1", "AUROC"],
+    class_rows,
+    [2.35, 0.45, 0.9, 0.9, 0.55, 0.65],
+    8,
+)
+add_figure(
+    doc,
+    ASSETS / "confusion_matrix.png",
+    "Figure 3. Row-normalized confusion matrix for the selected test checkpoint.",
+    5.6,
+)
 
 doc.add_heading("6. Error Analysis and Interpretability", level=1)
 doc.add_paragraph(
@@ -392,18 +473,30 @@ grad_paths = [
     ROOT / "artifacts" / "gradcam-gallery" / "17_correct.jpg",
     ROOT / "artifacts" / "gradcam-gallery" / "18_incorrect.jpg",
 ]
-labels = ["Melanoma correct", "Melanoma incorrectly predicted as BCC", "Chickenpox correct", "Chickenpox incorrectly predicted as Monkeypox"]
+labels = [
+    "Melanoma correct",
+    "Melanoma incorrectly predicted as BCC",
+    "Chickenpox correct",
+    "Chickenpox incorrectly predicted as Monkeypox",
+]
 table = doc.add_table(rows=2, cols=2)
-for cell, path, label in zip([c for row in table.rows for c in row.cells], grad_paths, labels):
+set_repeat_header(table.rows[0])
+for cell, path, label in zip(
+    [c for row in table.rows for c in row.cells], grad_paths, labels, strict=True
+):
     p = cell.paragraphs[0]
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p.add_run().add_picture(str(path), width=Inches(2.55))
+    picture = p.add_run().add_picture(str(path), width=Inches(2.55))
+    set_picture_alt_text(picture, f"Grad-CAM overlay: {label}")
     cp = cell.add_paragraph()
     cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
     cp.paragraph_format.space_after = Pt(2)
     set_run(cp.add_run(label), 8.5, italic=True, color=MUTED)
 apply_table_geometry(table, [4680, 4680], indent_dxa=120)
-doc.add_paragraph("Figure 4. Selected predicted-class Grad-CAM overlays. Warm regions indicate stronger activation.", style="Caption").alignment = WD_ALIGN_PARAGRAPH.CENTER
+doc.add_paragraph(
+    "Figure 4. Selected predicted-class Grad-CAM overlays. Warm regions indicate stronger activation.",
+    style="Caption",
+).alignment = WD_ALIGN_PARAGRAPH.CENTER
 doc.add_paragraph(
     "Some incorrect predictions have softmax confidence near 1.0. Therefore, confidence is not "
     "calibrated reliability. Grad-CAM indicates spatial emphasis but cannot prove that the model uses "
@@ -460,7 +553,9 @@ for command in commands:
     set_run(p.add_run(command), 9, font="Consolas", color=NAVY)
 
 doc.core_properties.title = "Composite ISIC 2019 Skin Lesion Classification Report"
-doc.core_properties.subject = "PyTorch transfer-learning coursework and hospital analytics R&D study"
+doc.core_properties.subject = (
+    "PyTorch transfer-learning coursework and hospital analytics R&D study"
+)
 doc.core_properties.author = "Muhammad"
 doc.core_properties.keywords = "ISIC 2019, PyTorch, ResNet50, EfficientNet, Grad-CAM"
 doc.save(OUT)

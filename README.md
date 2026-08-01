@@ -37,12 +37,23 @@ Phase 1 implementation and compute readiness are documented in
 [`reports/phase1_baseline_readiness.md`](reports/phase1_baseline_readiness.md).
 The completed baseline results and error analysis are in
 [`reports/phase1_baseline_results.md`](reports/phase1_baseline_results.md).
+The unified-versus-hierarchical routing decision is in
+[`reports/phase1_architecture_comparison.md`](reports/phase1_architecture_comparison.md).
 The controlled imbalance-strategy comparison is in
 [`reports/phase2_imbalance_results.md`](reports/phase2_imbalance_results.md).
 The formal backbone selection is in
 [`reports/phase3_backbone_comparison.md`](reports/phase3_backbone_comparison.md).
 The interpretability and high-confidence failure analysis is in
 [`reports/phase4_gradcam_error_analysis.md`](reports/phase4_gradcam_error_analysis.md).
+
+## Final deliverables
+
+- [`notebooks/01_eda_modeling_evaluation.ipynb`](notebooks/01_eda_modeling_evaluation.ipynb) — executable EDA, experiment comparison, and error-analysis notebook.
+- [`reports/final/ISIC2019_Skin_Lesion_Classification_Report.docx`](reports/final/ISIC2019_Skin_Lesion_Classification_Report.docx) — accessible academic report.
+- [`output/pdf/ISIC2019_Skin_Lesion_Classification_Report.pdf`](output/pdf/ISIC2019_Skin_Lesion_Classification_Report.pdf) — visually verified seven-page PDF report.
+- [`reports/final/ISIC2019_Skin_Lesion_Classification_Summary.pptx`](reports/final/ISIC2019_Skin_Lesion_Classification_Summary.pptx) — 11-slide presentation with editable charts and sourced speaker notes.
+
+These materials describe a research benchmark only and are not evidence of clinical readiness.
 
 ## Project layout
 
@@ -54,6 +65,9 @@ data/raw/                Local dataset (ignored by Git)
 data/processed/          Generated manifests (ignored by Git)
 artifacts/               Model outputs (ignored by Git)
 reports/generated/       Generated reports (ignored by Git)
+notebooks/                Reproducible EDA and evaluation
+reports/final/            Academic report and presentation
+output/pdf/               Final PDF report
 ```
 
 ## Setup
@@ -127,6 +141,12 @@ Generate the local Grad-CAM gallery for the selected model:
 
 ```powershell
 skin-lesion interpret
+```
+
+Reproduce the unified-versus-hierarchical routing comparison:
+
+```powershell
+skin-lesion compare-architecture
 ```
 
 ## Data and licensing

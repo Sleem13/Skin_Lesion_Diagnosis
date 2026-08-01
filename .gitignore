@@ -186,6 +186,10 @@ data/interim/
 data/processed/
 artifacts/
 reports/generated/
+reports/final/*.inspect.ndjson
+notebooks/*.executed.ipynb
+tmp/pdfs/
+tmp/presentation/
 *.pt
 *.pth
 *.ckpt

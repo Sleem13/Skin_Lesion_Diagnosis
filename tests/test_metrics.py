@@ -1,6 +1,6 @@
 import pytest
 
-from skin_lesion.metrics import classification_metrics
+from skin_lesion.metrics import classification_metrics, route_probabilities_by_domain
 
 
 def test_metrics_are_perfect_for_perfect_predictions() -> None:
@@ -27,3 +27,13 @@ def test_metrics_handle_unobserved_class() -> None:
     assert result.per_class["B"]["support"] == 0
     assert result.per_class["B"]["auroc_ovr"] is None
     assert result.aggregate["macro_f1"] == pytest.approx(1.0)
+
+
+def test_domain_routing_masks_classes_outside_selected_domain() -> None:
+    routed = route_probabilities_by_domain(
+        probabilities=[[0.30, 0.25, 0.45], [0.10, 0.15, 0.75]],
+        class_domains=["isic", "isic", "clinical"],
+    )
+
+    assert routed[0] == pytest.approx([0.30 / 0.55, 0.25 / 0.55, 0.0])
+    assert routed[1] == pytest.approx([0.0, 0.0, 1.0])
