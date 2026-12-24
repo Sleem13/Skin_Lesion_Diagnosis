@@ -24,7 +24,9 @@ The active ISIC-only pipeline provides:
 - automated formatting, lint, type checks, and tests.
 
 The first ISIC-only ResNet50 run is complete. The selected epoch-9 checkpoint reached validation
-macro F1 0.7066 and held-out test macro F1 0.7178. The checkpoint remains local and Git-ignored.
+macro F1 0.7066 and held-out test macro F1 0.7178. Melanoma sensitivity on the test set was
+0.7139, which is insufficient for clinical use. The ResNet50 and EfficientNet-B0 checkpoints are
+published in `artifacts/` through Git LFS.
 EfficientNet-B0 completed with validation macro F1 0.5806 and test macro F1 0.6013; ResNet50
 therefore remains selected using validation performance.
 Historical composite-dataset metrics and checkpoints must not be treated as results for the
